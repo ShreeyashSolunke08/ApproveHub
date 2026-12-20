@@ -31,6 +31,7 @@ class TestNodalAndApprovals(unittest.TestCase):
         res_create = self.client.post("/institution/create", data={
             "institution_name": f"Test College {suffix}",
             "institution_code": inst_code,
+            "org_type": "university",
             "department": "Computer Science",
             "admin_name": "Node Admin",
             "admin_email": admin_email,
@@ -40,7 +41,10 @@ class TestNodalAndApprovals(unittest.TestCase):
 
         new_inst = Institution.query.filter_by(code=inst_code).first()
         self.assertIsNotNone(new_inst)
+        self.assertTrue(new_inst.node_uid and new_inst.node_uid.startswith("NODE-"))
+        self.assertEqual(new_inst.org_type, "university")
         self.assertIn(new_inst.name, res_create.get_data(as_text=True))
+        self.assertIn(new_inst.node_uid, res_create.get_data(as_text=True))
 
         # 2. Verify admin settings reflects the NEW node, not VIT Pune
         res_settings = self.client.get("/admin/settings")
@@ -72,6 +76,7 @@ class TestNodalAndApprovals(unittest.TestCase):
         created_user = User.query.filter_by(email=student_email).first()
         self.assertIsNotNone(created_user)
         self.assertEqual(created_user.institution_id, new_inst.id)
+        self.assertTrue(created_user.user_uid and created_user.user_uid.startswith("USR-"))
 
         # 5. Invalid node code should be rejected on register
         self.client.get("/logout")

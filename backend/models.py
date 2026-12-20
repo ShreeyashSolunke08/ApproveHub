@@ -17,6 +17,7 @@ Institution: VIT Pune, Department of Information Technology
 """
 
 import secrets
+import uuid
 from datetime import datetime, timezone, timedelta
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -27,12 +28,25 @@ def utc_now():
     """Return timezone-aware current UTC datetime."""
     return datetime.now(timezone.utc)
 
+def generate_node_uid(code="INST"):
+    clean = (code or "INST").upper()[:8].replace(" ", "")
+    return f"NODE-{clean}-{secrets.token_hex(3).upper()}"
+
+
+def generate_user_uid(role="applicant"):
+    prefix = {"admin": "ADM", "approver": "APR", "applicant": "USR"}.get(role, "USR")
+    return f"{prefix}-{secrets.token_hex(4).upper()}"
+
+
 class Institution(db.Model):
     __tablename__ = "institutions"
     
     id = db.Column(db.Integer, primary_key=True)
+    node_uid = db.Column(db.String(36), unique=True, nullable=True, default=lambda: f"NODE-{uuid.uuid4().hex[:8].upper()}")
     name = db.Column(db.String(150), nullable=False)
     code = db.Column(db.String(20), unique=True, nullable=False)
+    org_type = db.Column(db.String(40), default="college")  # university | college | department | organization
+    parent_node_id = db.Column(db.Integer, db.ForeignKey("institutions.id"), nullable=True)
     invite_code = db.Column(db.String(32), unique=True, nullable=True)
     creator_id = db.Column(db.Integer, nullable=True)
     logo_path = db.Column(db.String(255), nullable=True)
@@ -43,18 +57,24 @@ class Institution(db.Model):
     
     users = db.relationship("User", backref="institution", lazy=True)
     documents = db.relationship("Document", backref="institution", lazy=True)
+    child_nodes = db.relationship("Institution", backref=db.backref("parent_node", remote_side=[id]), lazy=True)
 
     def generate_invite_code(self):
         clean_code = (self.code or "INST").upper()[:8].replace(" ", "")
         token = secrets.token_hex(3).upper()
         self.invite_code = f"{clean_code}-{token}"
+        if not self.node_uid:
+            self.node_uid = generate_node_uid(clean_code)
         return self.invite_code
 
     def to_dict(self):
         return {
             "id": self.id,
+            "node_uid": self.node_uid,
             "name": self.name,
             "code": self.code,
+            "org_type": self.org_type or "college",
+            "parent_node_id": self.parent_node_id,
             "invite_code": self.invite_code,
             "sequential_enforced": self.sequential_enforced,
             "require_pin": self.require_pin,
@@ -65,6 +85,7 @@ class User(db.Model):
     __tablename__ = "users"
     
     id = db.Column(db.Integer, primary_key=True)
+    user_uid = db.Column(db.String(36), unique=True, nullable=True, default=lambda: f"USR-{uuid.uuid4().hex[:8].upper()}")
     institution_id = db.Column(db.Integer, db.ForeignKey("institutions.id"), nullable=True)
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
@@ -149,6 +170,7 @@ class User(db.Model):
     def to_dict(self):
         return {
             "id": self.id,
+            "user_uid": self.user_uid,
             "name": self.name,
             "email": self.email,
             "mobile": self.mobile,
@@ -160,7 +182,8 @@ class User(db.Model):
             "email_verified": bool(self.email_verified),
             "google_linked": bool(self.google_id or self.google_email),
             "is_active": self.is_active,
-            "institution_id": self.institution_id
+            "institution_id": self.institution_id,
+            "node_uid": self.institution.node_uid if self.institution else None
         }
 
 class Document(db.Model):

@@ -40,10 +40,22 @@
                     </div>
                     <div>
                         <label style="display:block;font-size:12px;font-weight:800;color:var(--tx);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.04em;">
-                            Primary Department
+                            Organization Type
                         </label>
-                        <input type="text" name="department" value="Academic Administration" required style="width:100%;padding:12px 14px;border:1.5px solid var(--bd);border-radius:10px;font-size:13.5px;box-sizing:border-box;background:#FFFFFF;outline:none;">
+                        <select name="org_type" style="width:100%;padding:12px 14px;border:1.5px solid var(--bd);border-radius:10px;font-size:13.5px;box-sizing:border-box;background:#FFFFFF;outline:none;">
+                            <option value="college">College / Institute</option>
+                            <option value="university">University</option>
+                            <option value="department">Autonomous Department</option>
+                            <option value="organization">Corporate / Organization</option>
+                        </select>
                     </div>
+                </div>
+
+                <div>
+                    <label style="display:block;font-size:12px;font-weight:800;color:var(--tx);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.04em;">
+                        Primary Department
+                    </label>
+                    <input type="text" name="department" value="Academic Administration" required style="width:100%;padding:12px 14px;border:1.5px solid var(--bd);border-radius:10px;font-size:13.5px;box-sizing:border-box;background:#FFFFFF;outline:none;">
                 </div>
 
                 <hr style="border:none;border-top:1.5px dashed var(--bd);margin:6px 0;">

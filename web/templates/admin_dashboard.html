@@ -54,6 +54,9 @@
                     Share this code or QR with students and faculty to onboard them automatically to this institution.
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div style="background:#EEF2FF;border:1.5px solid #C7D2FE;padding:6px 12px;border-radius:8px;font-size:12.5px;font-family:monospace;font-weight:800;color:#4338CA;">
+                        Node UID: <span>{{ institution.node_uid or ('NODE-' ~ institution.code) }}</span>
+                    </div>
                     <div style="background:#F1F5F9;border:1.5px solid var(--bd);padding:6px 12px;border-radius:8px;font-size:13px;font-family:monospace;font-weight:800;color:var(--indigo-primary);">
                         Invite Code: <span id="instInviteCode">{{ institution.invite_code or institution.code }}</span>
                     </div>

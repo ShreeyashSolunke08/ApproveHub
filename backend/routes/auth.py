@@ -6,7 +6,7 @@ from datetime import datetime
 from io import BytesIO
 from flask import Blueprint, render_template, request, redirect, url_for, session, jsonify, flash, send_file, Response, current_app
 from werkzeug.utils import secure_filename
-from backend.models import db, User, Institution, Document, ApprovalStep
+from backend.models import db, User, Institution, Document, ApprovalStep, generate_node_uid, generate_user_uid
 from backend.utils.security import login_user, logout_user, get_current_user, login_required
 from backend.utils.signature_bridge import create_mobile_session, get_session, complete_mobile_session
 from backend.utils.stamping import restamp_user_approved_documents
@@ -93,11 +93,13 @@ def direct_demo_login(email):
 
 
 def _resolve_institution_for_signup(node_code=None, institution_id=None):
-    """Resolve an Institution by invite/node code or explicit ID for registration."""
+    """Resolve an Institution by node_uid, invite_code, or code for registration."""
     clean_code = (node_code or "").strip().upper()
     if clean_code:
         inst = Institution.query.filter(
-            (Institution.invite_code == clean_code) | (Institution.code == clean_code)
+            (Institution.node_uid == clean_code)
+            | (Institution.invite_code == clean_code)
+            | (Institution.code == clean_code)
         ).first()
         if not inst:
             return None, f"Institutional node code '{clean_code}' was not found. Please verify the code or create a new node."
@@ -139,6 +141,7 @@ def register_page():
             return render_template("register.html", error=inst_err, institutions=institutions)
             
         user = User(
+            user_uid=generate_user_uid(role),
             name=name,
             email=email,
             mobile=mobile,
@@ -169,6 +172,7 @@ def create_institution():
     if request.method == "POST":
         inst_name = request.form.get("institution_name", "").strip()
         inst_code = request.form.get("institution_code", "").strip().upper()
+        org_type = request.form.get("org_type", "college").strip().lower() or "college"
         admin_name = request.form.get("admin_name", "").strip()
         admin_email = request.form.get("admin_email", "").strip().lower()
         admin_password = request.form.get("admin_password", "")
@@ -187,8 +191,10 @@ def create_institution():
             return render_template("institution_create.html", error=error)
 
         inst = Institution(
+            node_uid=generate_node_uid(inst_code),
             name=inst_name,
             code=inst_code,
+            org_type=org_type,
             sequential_enforced=True,
             require_pin=True,
             auto_expire_days=14
@@ -198,6 +204,7 @@ def create_institution():
         db.session.flush()
 
         admin_user = User(
+            user_uid=generate_user_uid("admin"),
             name=admin_name,
             email=admin_email,
             role="admin",
@@ -224,7 +231,7 @@ def join_institution():
     institution = None
     if code:
         institution = Institution.query.filter(
-            (Institution.invite_code == code) | (Institution.code == code)
+            (Institution.node_uid == code) | (Institution.invite_code == code) | (Institution.code == code)
         ).first()
 
     curr = get_current_user()
@@ -253,6 +260,7 @@ def join_institution():
             return render_template("institution_join.html", code=code, institution=institution, error="An account with this institutional email already exists.")
 
         user = User(
+            user_uid=generate_user_uid(role),
             name=name,
             email=email,
             role=role,
@@ -533,6 +541,7 @@ def api_auth_register():
         return jsonify({"success": False, "error": inst_err}), 400
         
     user = User(
+        user_uid=generate_user_uid(role),
         name=name,
         email=email,
         mobile=mobile,

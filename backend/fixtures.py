@@ -103,10 +103,15 @@ def seed_database(app):
 
         # Automatic schema sync for SQLite and PostgreSQL
         from sqlalchemy import text
+        from backend.models import generate_node_uid, generate_user_uid
         for table, col, col_type in [
+            ('institutions', 'node_uid', 'VARCHAR(36)'),
+            ('institutions', 'org_type', 'VARCHAR(40) DEFAULT \'college\''),
+            ('institutions', 'parent_node_id', 'INTEGER'),
             ('institutions', 'invite_code', 'VARCHAR(32)'),
             ('institutions', 'creator_id', 'INTEGER'),
-            ('users', 'email_verified', 'BOOLEAN DEFAULT 0'),
+            ('users', 'user_uid', 'VARCHAR(36)'),
+            ('users', 'email_verified', 'BOOLEAN DEFAULT FALSE'),
             ('users', 'email_verification_token', 'VARCHAR(100)'),
             ('users', 'google_email', 'VARCHAR(120)'),
             ('documents', 'qr_size', 'FLOAT DEFAULT 54.0'),
@@ -118,6 +123,23 @@ def seed_database(app):
                 db.session.commit()
             except Exception:
                 db.session.rollback()
+
+        # Backfill non-integer nodal & user UIDs for any existing records
+        for existing_inst in Institution.query.all():
+            changed = False
+            if not existing_inst.node_uid:
+                existing_inst.node_uid = generate_node_uid(existing_inst.code)
+                changed = True
+            if not existing_inst.org_type:
+                existing_inst.org_type = "college"
+                changed = True
+            if changed:
+                db.session.add(existing_inst)
+        for existing_user in User.query.all():
+            if not existing_user.user_uid:
+                existing_user.user_uid = generate_user_uid(existing_user.role)
+                db.session.add(existing_user)
+        db.session.commit()
         
         # 1. Institution
         inst = Institution.query.first()
