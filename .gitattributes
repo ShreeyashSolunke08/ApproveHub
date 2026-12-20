@@ -1,2 +1,5 @@
 # Exclude archived mockups, reports, and one-off scripts from GitHub language stats
 archive/** linguist-vendored
+web/static/google*.html linguist-vendored
+web/templates/*.html linguist-language=Jinja
+

@@ -171,56 +171,5 @@
     </div>
 </div>
 
-<style>
-/* Demo card base */
-.dc {
-    display:flex;align-items:center;gap:9px;
-    border:1.5px solid;border-radius:12px;padding:9px 10px;
-    cursor:pointer;text-align:left;
-    transition:transform .15s, box-shadow .15s;
-    box-sizing:border-box;width:100%;
-}
-.dc:hover { transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,0.09); }
-.dc-row { flex-direction:row; }
-/* Avatar circle */
-.dav {
-    width:36px;height:36px;border-radius:50%;flex-shrink:0;
-    display:flex;align-items:center;justify-content:center;
-    font-size:12px;font-weight:800;color:#fff;letter-spacing:.4px;
-}
-/* Info block */
-.di  { min-width:0;flex:1; }
-.dn  { font-size:11.5px;font-weight:800;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-.dt  { font-size:10px;font-weight:600;margin-top:1px; }
-.de  { font-size:9.5px;color:var(--tx-faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-/* Tier badge */
-.tier-badge {
-    flex-shrink:0;margin-left:auto;padding-left:8px;
-    font-size:9.5px;font-weight:700;padding:3px 8px;
-    border-radius:20px;white-space:nowrap;
-}
-</style>
-
-<script>
-/* ── Tab switcher ── */
-const TAB_COLOURS = { students:'#4F46E5', faculty:'#0891B2', admin:'#DC2626' };
-
-function switchTab(tab) {
-    ['students','faculty','admin'].forEach(t => {
-        document.getElementById('panel-' + t).style.display = 'none';
-        const btn = document.getElementById('tab-' + t);
-        btn.style.background = 'transparent';
-        btn.style.color = 'var(--tx-muted)';
-    });
-    document.getElementById('panel-' + tab).style.display = '';
-    const active = document.getElementById('tab-' + tab);
-    active.style.background = TAB_COLOURS[tab];
-    active.style.color = '#fff';
-}
-
-/* ── Instant 1-Click Login on card click ── */
-function fillDemo(email) {
-    window.location.href = '/demo-login/' + encodeURIComponent(email);
-}
-</script>
+<script src="{{ url_for('static', filename='js/login.js') }}" defer></script>
 {% endblock %}
