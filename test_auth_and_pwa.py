@@ -26,7 +26,7 @@ class TestAuthAndPWA(unittest.TestCase):
 
         res_sw = self.client.get("/static/sw.js")
         self.assertEqual(res_sw.status_code, 200)
-        self.assertIn(b"approvehub-v1", res_sw.data)
+        self.assertIn(b"approvehub-v2", res_sw.data)
 
         res_icon = self.client.get("/static/img/icon-192.png")
         self.assertEqual(res_icon.status_code, 200)

@@ -1,4 +1,4 @@
-const CACHE_NAME = "approvehub-v1";
+const CACHE_NAME = "approvehub-v2";
 const ASSETS_TO_CACHE = [
   "/",
   "/static/css/style.css",
@@ -34,9 +34,14 @@ self.addEventListener("fetch", (event) => {
   // Only cache GET requests
   if (event.request.method !== "GET") return;
 
-  // Skip dynamic API and document streaming requests
+  // Skip dynamic API, HTML navigation, and document streaming requests so UI is always fresh
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/documents/") || url.pathname.startsWith("/mobile-sign/")) {
+  if (
+    event.request.mode === "navigate" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/documents/") ||
+    url.pathname.startsWith("/mobile-sign/")
+  ) {
     return;
   }
 
