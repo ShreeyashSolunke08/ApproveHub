@@ -23,10 +23,12 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "approvehub-super-secret-key-2026-edi")
 
     # Database configuration
-    # Handles the postgres:// → postgresql:// scheme migration required by SQLAlchemy 2.x
+    # Normalize hosted PostgreSQL URLs to SQLAlchemy's psycopg3 dialect.
     raw_db_url = os.environ.get("DATABASE_URL")
     if raw_db_url and raw_db_url.startswith("postgres://"):
         raw_db_url = raw_db_url.replace("postgres://", "postgresql://", 1)
+    if raw_db_url and raw_db_url.startswith("postgresql://"):
+        raw_db_url = raw_db_url.replace("postgresql://", "postgresql+psycopg://", 1)
     SQLALCHEMY_DATABASE_URI = raw_db_url or f"sqlite:///{os.path.join(BASE_DIR, 'approvehub.db')}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
