@@ -78,8 +78,17 @@ class TestNodalAndApprovals(unittest.TestCase):
         self.assertEqual(created_user.institution_id, new_inst.id)
         self.assertTrue(created_user.user_uid and created_user.user_uid.startswith("USR-"))
 
-        # 5. Invalid node code should be rejected on register
+        # 5. Missing or invalid node code should be rejected on register
         self.client.get("/logout")
+        res_missing = self.client.post("/register", data={
+            "name": "Missing Node User",
+            "email": f"missing_{suffix.lower()}@node.edu",
+            "password": "password123",
+            "role": "applicant"
+        })
+        self.assertEqual(res_missing.status_code, 200)
+        self.assertIn("required", res_missing.get_data(as_text=True).lower())
+
         res_bad = self.client.post("/register", data={
             "name": "Bad Node User",
             "email": f"bad_{suffix.lower()}@node.edu",
@@ -89,6 +98,22 @@ class TestNodalAndApprovals(unittest.TestCase):
         })
         self.assertEqual(res_bad.status_code, 200)
         self.assertIn("not found", res_bad.get_data(as_text=True).lower())
+
+        # 6. Registered user cannot switch institutions via /institution/join
+        self.client.post("/login", data={"email": student_email, "password": "password123"})
+        res_switch = self.client.post("/institution/join", data={"code": "VITP-2026"}, follow_redirects=True)
+        self.assertEqual(res_switch.status_code, 200)
+        db.session.refresh(created_user)
+        self.assertEqual(created_user.institution_id, new_inst.id)
+
+    def test_mobile_logout_and_responsive_assets(self):
+        res_login = self.client.get("/demo-login/shreeyash@vit.edu", follow_redirects=True)
+        self.assertEqual(res_login.status_code, 200)
+        html = res_login.get_data(as_text=True)
+        self.assertIn('href="/logout"', html)
+        res_profile = self.client.get("/profile")
+        self.assertEqual(res_profile.status_code, 200)
+        self.assertIn("Log Out", res_profile.get_data(as_text=True))
 
     def test_approver_approved_documents_tab(self):
         # Log in as Prof. Meera Kulkarni who has approved step(s) in fixtures

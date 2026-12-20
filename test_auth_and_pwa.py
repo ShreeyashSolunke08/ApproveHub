@@ -82,7 +82,8 @@ class TestAuthAndPWA(unittest.TestCase):
             "mobile": "+91 9123456789",
             "role": "applicant",
             "department": "Computer Engineering",
-            "designation": "S.Y. B.Tech"
+            "designation": "S.Y. B.Tech",
+            "node_code": "VITP-2026"
         })
         self.assertEqual(res_reg.status_code, 201)
         reg_data = res_reg.get_json()

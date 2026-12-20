@@ -93,27 +93,19 @@ def direct_demo_login(email):
 
 
 def _resolve_institution_for_signup(node_code=None, institution_id=None):
-    """Resolve an Institution by node_uid, invite_code, or code for registration."""
+    """Resolve an Institution by required node_uid, invite_code, or code for registration."""
     clean_code = (node_code or "").strip().upper()
-    if clean_code:
-        inst = Institution.query.filter(
-            (Institution.node_uid == clean_code)
-            | (Institution.invite_code == clean_code)
-            | (Institution.code == clean_code)
-        ).first()
-        if not inst:
-            return None, f"Institutional node code '{clean_code}' was not found. Please verify the code or create a new node."
-        return inst, None
+    if not clean_code:
+        return None, "Institutional Node Code is required to create an account. Please enter the code provided by your institution."
 
-    if institution_id:
-        try:
-            inst = db.session.get(Institution, int(institution_id))
-            if inst:
-                return inst, None
-        except (TypeError, ValueError):
-            pass
-
-    return Institution.query.first(), None
+    inst = Institution.query.filter(
+        (Institution.node_uid == clean_code)
+        | (Institution.invite_code == clean_code)
+        | (Institution.code == clean_code)
+    ).first()
+    if not inst:
+        return None, f"Institutional node code '{clean_code}' was not found. Please verify the code or establish a new node."
+    return inst, None
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
@@ -240,6 +232,9 @@ def join_institution():
             return render_template("institution_join.html", code=code, institution=None, error="Invalid institutional invite code. Please verify the code or scan the institution QR.")
 
         if curr:
+            if curr.institution_id:
+                flash("Your account is permanently bound to your institutional node and cannot be changed after registration.", "warning")
+                return redirect(url_for("auth.profile_page"))
             curr.institution_id = institution.id
             db.session.commit()
             flash(f"Successfully connected to {institution.name}!", "success")

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}ApproveHub — Verified Digital Document Approvals{% endblock %}</title>
 
     <!-- Search Engine Optimization (SEO) Meta Tags -->
@@ -65,20 +65,20 @@
 
         <div class="top-actions">
             <!-- Native PWA Install Button -->
-            <button id="pwaInstallBtn" type="button" class="btn secondary" onclick="installPWA()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 12px;border-radius:10px;background:#FFFFFF;border:1px solid #CBD5E1;font-weight:700;" title="Install ApproveHub Native App">
+            <button id="pwaInstallBtn" type="button" class="btn secondary top-link-hide-mobile" onclick="installPWA()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 12px;border-radius:10px;background:#FFFFFF;border:1px solid #CBD5E1;font-weight:700;" title="Install ApproveHub Native App">
                 <span>📲</span> Install App
             </button>
 
-            <a href="/#demo-profiles-section" class="top-link" style="color:var(--indigo-primary);font-weight:800;">
+            <a href="/#demo-profiles-section" class="top-link top-link-hide-mobile" style="color:var(--indigo-primary);font-weight:800;">
                 🎓 Demo Roles
             </a>
-            <a href="{{ url_for('auth.join_institution') }}" class="top-link">
+            <a href="{{ url_for('auth.join_institution') }}" class="top-link top-link-hide-mobile">
                 🏛️ Join Node
             </a>
-            <a href="{{ url_for('verification.public_verify_page') }}" class="top-link">
+            <a href="{{ url_for('verification.public_verify_page') }}" class="top-link top-link-hide-mobile">
                 🔍 Verify
             </a>
-            <a href="{{ url_for('verification.scan_qr_page') }}" class="top-link">
+            <a href="{{ url_for('verification.scan_qr_page') }}" class="top-link top-link-hide-mobile">
                 📷 Scan QR
             </a>
 
@@ -88,10 +88,10 @@
                     <span style="font-size:12.5px;font-weight:600;color:var(--tx);">{{ current_user.name }}</span>
                 </a>
                 <span class="role-pill {{ current_user.role }}">{{ current_user.role }}</span>
-                <a href="{{ url_for('auth.logout') }}" style="color:var(--rose);text-decoration:none;font-size:12.5px;font-weight:700;margin-left:4px;padding:4px 8px;border-radius:6px;transition:all 0.2s ease;">Log out</a>
+                <a href="{{ url_for('auth.logout') }}" style="color:var(--rose);background:rgba(225,29,72,0.08);border:1px solid rgba(225,29,72,0.2);text-decoration:none;font-size:12px;font-weight:700;padding:6px 12px;border-radius:8px;white-space:nowrap;transition:all 0.2s ease;">Log out</a>
             {% else %}
-                <a href="{{ url_for('auth.login_page') }}" class="top-link" style="font-weight:700;color:var(--indigo-primary);">Log in</a>
-                <a href="{{ url_for('auth.register_page') }}" class="btn" style="padding:7px 18px;font-size:12.5px;border-radius:10px;font-weight:700;box-shadow:0 4px 12px rgba(79,70,229,0.25);">Sign up</a>
+                <a href="{{ url_for('auth.login_page') }}" class="top-link" style="font-weight:700;color:var(--indigo-primary);white-space:nowrap;">Log in</a>
+                <a href="{{ url_for('auth.register_page') }}" class="btn" style="padding:7px 14px;font-size:12.5px;border-radius:10px;font-weight:700;box-shadow:0 4px 12px rgba(79,70,229,0.25);white-space:nowrap;">Sign up</a>
             {% endif %}
         </div>
     </header>
