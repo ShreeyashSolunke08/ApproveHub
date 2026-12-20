@@ -14,6 +14,9 @@
         <a href="{{ url_for('approvals.approver_inbox') }}" class="app-segmented-tab">
             <span>📥 Pending Review</span>
         </a>
+        <a href="{{ url_for('approvals.approver_approved') }}" class="app-segmented-tab">
+            <span>✅ Approved Documents</span>
+        </a>
         <a href="{{ url_for('approvals.approver_history') }}" class="app-segmented-tab active">
             <span>📋 Action History</span>
             <span class="tab-badge">{{ history_steps|length }}</span>

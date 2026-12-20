@@ -6,25 +6,43 @@ from backend.utils.security import login_required, role_required, get_current_us
 
 admin_bp = Blueprint("admin", __name__)
 
+def _get_user_institution(user):
+    """Resolve the Institution node belonging to the current admin user."""
+    if user.institution_id:
+        inst = db.session.get(Institution, user.institution_id)
+        if inst:
+            return inst
+    return Institution.query.first()
+
 @admin_bp.route("/admin")
 @login_required
 @role_required("admin")
 def admin_dashboard():
     user = get_current_user()
+    inst = _get_user_institution(user)
+    inst_id = inst.id if inst else None
+
+    doc_q = Document.query.filter_by(institution_id=inst_id) if inst_id else Document.query
+    user_q = User.query.filter_by(institution_id=inst_id) if inst_id else User.query
+    tl_q = (
+        Timeline.query.join(Document, Timeline.document_id == Document.id)
+        .filter(Document.institution_id == inst_id)
+        if inst_id else Timeline.query
+    )
+
+    total_requests = doc_q.count()
+    pending_count = doc_q.filter(Document.status.in_(["pending", "in_progress"])).count()
+    compliance_count = doc_q.filter_by(status="compliance").count()
+    approved_count = doc_q.filter_by(status="approved").count()
+    rejected_count = doc_q.filter_by(status="rejected").count()
+    total_people = user_q.count()
     
-    total_requests = Document.query.count()
-    pending_count = Document.query.filter(Document.status.in_(["pending", "in_progress"])).count()
-    compliance_count = Document.query.filter_by(status="compliance").count()
-    approved_count = Document.query.filter_by(status="approved").count()
-    rejected_count = Document.query.filter_by(status="rejected").count()
-    total_people = User.query.count()
-    
-    recent_activity = Timeline.query.order_by(Timeline.timestamp.desc()).limit(12).all()
+    recent_activity = tl_q.order_by(Timeline.timestamp.desc()).limit(12).all()
     
     return render_template(
         "admin_dashboard.html",
         user=user,
-        institution=(user.institution or Institution.query.first()),
+        institution=inst,
         total_requests=total_requests,
         pending_count=pending_count,
         compliance_count=compliance_count,
@@ -39,10 +57,13 @@ def admin_dashboard():
 @role_required("admin")
 def admin_documents():
     user = get_current_user()
+    inst = _get_user_institution(user)
+    inst_id = inst.id if inst else None
     status_filter = request.args.get("status", "all")
     search_q = request.args.get("q", "").strip().lower()
 
-    query = Document.query
+    base_q = Document.query.filter_by(institution_id=inst_id) if inst_id else Document.query
+    query = base_q
 
     if status_filter != "all":
         if status_filter == "pending":
@@ -58,11 +79,11 @@ def admin_documents():
         docs = all_docs
 
     counts = {
-        "all": Document.query.count(),
-        "pending": Document.query.filter(Document.status.in_(["pending", "in_progress"])).count(),
-        "approved": Document.query.filter_by(status="approved").count(),
-        "compliance": Document.query.filter_by(status="compliance").count(),
-        "rejected": Document.query.filter_by(status="rejected").count(),
+        "all": base_q.count(),
+        "pending": base_q.filter(Document.status.in_(["pending", "in_progress"])).count(),
+        "approved": base_q.filter_by(status="approved").count(),
+        "compliance": base_q.filter_by(status="compliance").count(),
+        "rejected": base_q.filter_by(status="rejected").count(),
     }
 
     return render_template(
@@ -86,6 +107,8 @@ def revoke_document(doc_id):
     """
     user = get_current_user()
     document = Document.query.get_or_404(doc_id)
+    if user.institution_id and document.institution_id and document.institution_id != user.institution_id:
+        return redirect(url_for("admin.admin_documents"))
     reason = request.form.get("reason", "").strip() or "Administrative revocation due to policy/compliance discrepancy."
     
     try:
@@ -109,7 +132,12 @@ def revoke_document(doc_id):
 @role_required("admin")
 def hierarchy_builder():
     user = get_current_user()
-    approvers = User.query.filter_by(role="approver").all()
+    inst = _get_user_institution(user)
+    inst_id = inst.id if inst else None
+    approver_q = User.query.filter_by(role="approver")
+    if inst_id:
+        approver_q = approver_q.filter_by(institution_id=inst_id)
+    approvers = approver_q.all()
     departments = {}
     for a in approvers:
         dept = a.department or "General"
@@ -127,17 +155,20 @@ def hierarchy_builder():
 @role_required("admin")
 def people_management():
     user = get_current_user()
+    inst = _get_user_institution(user)
+    inst_id = inst.id if inst else None
     search_q = request.args.get("q", "").strip().lower()
 
     if request.method == "POST":
         action = request.form.get("action")
         target_id = request.form.get("user_id")
-        target_user = User.query.get(target_id)
-        if target_user and action == "toggle_active":
+        target_user = db.session.get(User, int(target_id)) if target_id and str(target_id).isdigit() else None
+        if target_user and (not inst_id or target_user.institution_id == inst_id) and action == "toggle_active":
             target_user.is_active = not target_user.is_active
             db.session.commit()
 
-    all_users = User.query.order_by(User.id.asc()).all()
+    user_q = User.query.filter_by(institution_id=inst_id) if inst_id else User.query
+    all_users = user_q.order_by(User.id.asc()).all()
     if search_q:
         users = [u for u in all_users if (search_q in u.name.lower() or search_q in u.email.lower() or search_q in (u.department or '').lower())]
     else:
@@ -150,14 +181,29 @@ def people_management():
 @role_required("admin")
 def audit_log():
     user = get_current_user()
-    logs = Timeline.query.order_by(Timeline.timestamp.desc()).limit(100).all()
+    inst = _get_user_institution(user)
+    inst_id = inst.id if inst else None
+    tl_q = (
+        Timeline.query.join(Document, Timeline.document_id == Document.id)
+        .filter(Document.institution_id == inst_id)
+        if inst_id else Timeline.query
+    )
+    logs = tl_q.order_by(Timeline.timestamp.desc()).limit(100).all()
     return render_template("admin_audit.html", user=user, logs=logs)
 
 @admin_bp.route("/admin/audit/export.csv")
 @login_required
 @role_required("admin")
 def export_audit_csv():
-    logs = Timeline.query.order_by(Timeline.timestamp.desc()).all()
+    user = get_current_user()
+    inst = _get_user_institution(user)
+    inst_id = inst.id if inst else None
+    tl_q = (
+        Timeline.query.join(Document, Timeline.document_id == Document.id)
+        .filter(Document.institution_id == inst_id)
+        if inst_id else Timeline.query
+    )
+    logs = tl_q.order_by(Timeline.timestamp.desc()).all()
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["ID", "Timestamp (UTC)", "Document ID", "Actor", "Event", "Details", "IP Address"])
@@ -184,7 +230,7 @@ def export_audit_csv():
 @role_required("admin")
 def institution_settings():
     user = get_current_user()
-    inst = Institution.query.first()
+    inst = _get_user_institution(user)
     if not inst:
         inst = Institution(name="VIT Pune", code="VITP")
         db.session.add(inst)

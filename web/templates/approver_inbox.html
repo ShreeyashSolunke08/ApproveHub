@@ -33,6 +33,9 @@
             <span>📥 Pending Review</span>
             <span class="tab-badge">{{ pending_steps|length }}</span>
         </a>
+        <a href="{{ url_for('approvals.approver_approved') }}" class="app-segmented-tab">
+            <span>✅ Approved Documents</span>
+        </a>
         <a href="{{ url_for('approvals.approver_history') }}" class="app-segmented-tab">
             <span>📋 Action History</span>
         </a>

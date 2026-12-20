@@ -66,6 +66,18 @@ def create_app():
     # Initialise database extension
     db.init_app(app)
 
+    # Enable SQLite WAL mode and foreign key constraints for durable persistence
+    if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
+        from sqlalchemy import event
+        with app.app_context():
+            @event.listens_for(db.engine, "connect")
+            def set_sqlite_pragma(dbapi_connection, connection_record):
+                cursor = dbapi_connection.cursor()
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA synchronous=NORMAL")
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.close()
+
     # Register route blueprints
     app.register_blueprint(auth_bp)
     app.register_blueprint(documents_bp)

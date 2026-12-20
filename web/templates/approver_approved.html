@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}Approved Documents — ApproveHub{% endblock %}
+
+{% block content %}
+<div style="max-width:1020px;margin:10px auto;position:relative;">
+    <!-- Authority Approved Hero Banner -->
+    <div style="background:linear-gradient(135deg, rgba(255,255,255,0.96), rgba(236,253,245,0.88));border:1px solid var(--bd);border-radius:20px;padding:26px 30px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:18px;box-shadow:var(--shadow-sm);position:relative;overflow:hidden;">
+        <div style="position:absolute;right:-40px;top:-40px;width:180px;height:180px;background:radial-gradient(circle, rgba(16,185,129,0.10) 0%, transparent 70%);border-radius:50%;pointer-events:none;"></div>
+        <div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:800;color:#047857;background:rgba(16,185,129,0.14);padding:3px 10px;border-radius:99px;border:1px solid rgba(16,185,129,0.3);">
+                    ✅ Verified Signoff Ledger
+                </span>
+                <span style="font-size:12.5px;color:var(--tx-muted);">{{ user.institution.name if user.institution else 'VIT Pune' }}</span>
+            </div>
+            <h2 style="margin:0 0 6px;font-size:24px;font-weight:800;color:var(--tx);letter-spacing:-0.025em;">
+                Approved Documents
+            </h2>
+            <p style="margin:0;font-size:13.5px;color:var(--tx-secondary);">
+                Documents you have officially signed and approved (<b>{{ approved_steps|length }}</b> total).
+            </p>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <div style="background:#FFFFFF;border:1px solid var(--bd);padding:12px 18px;border-radius:14px;box-shadow:var(--shadow-sm);text-align:right;">
+                <div style="font-size:11px;color:var(--tx-muted);font-weight:700;text-transform:uppercase;">Fully Sealed</div>
+                <div style="font-size:22px;font-weight:800;color:#059669;line-height:1.1;">{{ finalized_count }}</div>
+            </div>
+            <div style="background:#FFFFFF;border:1px solid var(--bd);padding:12px 18px;border-radius:14px;box-shadow:var(--shadow-sm);text-align:right;">
+                <div style="font-size:11px;color:var(--tx-muted);font-weight:700;text-transform:uppercase;">At Next Tier</div>
+                <div style="font-size:22px;font-weight:800;color:var(--indigo-primary);line-height:1.1;">{{ in_progress_count }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Native App Segmented Tab Control Bar -->
+    <div class="app-segmented-tabs" role="tablist">
+        <a href="{{ url_for('approvals.approver_inbox') }}" class="app-segmented-tab">
+            <span>📥 Pending Review</span>
+        </a>
+        <a href="{{ url_for('approvals.approver_approved') }}" class="app-segmented-tab active">
+            <span>✅ Approved Documents</span>
+            <span class="tab-badge">{{ approved_steps|length }}</span>
+        </a>
+        <a href="{{ url_for('approvals.approver_history') }}" class="app-segmented-tab">
+            <span>📋 Action History</span>
+        </a>
+        <a href="{{ url_for('documents.upload_document') }}" class="app-segmented-tab">
+            <span>➕ Submit Staff Request</span>
+        </a>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="card" style="padding:16px 20px;margin-bottom:20px;">
+        <form method="GET" action="{{ url_for('approvals.approver_approved') }}" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+            <div style="flex:1;min-width:260px;">
+                <input type="text" name="q" value="{{ search_q or '' }}" placeholder="🔍 Search approved documents by title, applicant name, or approval code..." style="width:100%;padding:11px 16px;border:1.5px solid var(--bd);border-radius:12px;font-size:13.5px;background:#FFF;color:var(--tx);outline:none;box-shadow:var(--shadow-sm);">
+            </div>
+            <button type="submit" class="btn secondary" style="padding:10px 18px;">Search</button>
+            {% if search_q %}
+                <a href="{{ url_for('approvals.approver_approved') }}" class="btn secondary" style="padding:10px 14px;color:var(--rose);">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="card" style="padding:26px;margin-bottom:40px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
+            <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--tx);">Your Approved Document Registry</h3>
+            <span style="font-size:12.5px;color:var(--tx-muted);">Showing {{ approved_steps|length }} approved document(s)</span>
+        </div>
+
+        {% if not approved_steps %}
+        <div style="text-align:center;padding:50px 20px;color:var(--tx-muted);">
+            <div style="font-size:44px;margin-bottom:12px;">📄</div>
+            <h4 style="margin:0 0 6px;color:var(--tx);font-size:16px;">No approved documents yet</h4>
+            <p style="margin:0;font-size:13.5px;">Documents you approve in your Approval Desk will appear here with full audit details.</p>
+        </div>
+        {% else %}
+        <div style="display:flex;flex-direction:column;gap:14px;">
+            {% for step in approved_steps %}
+            {% set doc = step.document %}
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;padding:18px 22px;border:1px solid var(--bd);border-radius:16px;background:#FFFFFF;box-shadow:var(--shadow-sm);">
+                <div style="display:flex;align-items:flex-start;gap:14px;flex:1;min-width:260px;">
+                    <div style="width:44px;height:44px;border-radius:12px;background:rgba(16,185,129,0.12);color:#059669;display:grid;place-items:center;font-size:20px;flex:none;">
+                        ✅
+                    </div>
+                    <div>
+                        <div style="font-weight:800;font-size:15.5px;color:var(--tx);margin-bottom:4px;">
+                            {{ doc.title }}
+                        </div>
+                        <div style="font-size:12.5px;color:var(--tx-secondary);margin-bottom:4px;">
+                            Applicant: <b>{{ doc.applicant.name }}</b> ({{ doc.applicant.department or 'Student' }}) • Mark: <b>{{ step.mark_type.capitalize() }}</b> (Step {{ step.step_order }} of {{ doc.total_steps }})
+                        </div>
+                        <div style="font-size:12px;color:var(--tx-muted);display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+                            <span>Code: <code style="background:#F1F5F9;padding:2px 6px;border-radius:6px;color:var(--indigo-primary);font-weight:700;">{{ step.approval_no }}</code></span>
+                            <span>Approved: {{ step.acted_at.strftime('%d %b %Y, %H:%M') if step.acted_at else 'Recorded' }}</span>
+                        </div>
+                        {% if step.remark %}
+                        <div style="font-size:12px;color:var(--tx-muted);margin-top:5px;font-style:italic;">💬 {{ step.remark }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                    {% if doc.status == 'approved' %}
+                        <span class="pill approved">Finalized &amp; Sealed</span>
+                    {% elif doc.status == 'in_progress' %}
+                        <span class="pill in_progress">At Step {{ doc.current_step }}/{{ doc.total_steps }}</span>
+                    {% else %}
+                        <span class="pill {{ doc.status }}">{{ doc.status.capitalize() }}</span>
+                    {% endif %}
+
+                    <a href="{{ url_for('documents.document_detail', doc_id=doc.id) }}" class="btn secondary" style="padding:8px 14px;font-size:12.5px;font-weight:700;">
+                        View Details →
+                    </a>
+                    {% if doc.status == 'approved' and doc.final_path %}
+                    <a href="{{ url_for('documents.download_document', doc_id=doc.id) }}" class="btn" style="padding:8px 14px;font-size:12.5px;font-weight:700;background:#059669;">
+                        ⬇ PDF
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

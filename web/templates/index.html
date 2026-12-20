@@ -263,7 +263,9 @@
                                 New student or faculty member? Register here &rarr;
                             </a>
                         </div>
-                    <!-- Tab 4: Demo Profiles (Inside Hero Console) -->
+                    </div>
+
+                    <!-- Tab 2: Demo Profiles (Inside Hero Console) -->
                     <div id="tabContentDemo" style="display:none;">
                         <p style="font-size:12px;color:#64748B;margin:0 0 10px;line-height:1.4;">
                             Instant 1-click test identities for guides &amp; evaluators:
@@ -289,6 +291,43 @@
                         <div id="miniPanel-a" style="display:none;flex-direction:column;gap:6px;">
                             <a href="/demo-login/admin@vit.edu" class="mini-demo-btn" style="border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.06);">
                                 <strong>🛡️ Institutional Admin</strong> <span>(System Controller) &rarr;</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Public Verification -->
+                    <div id="tabContentVerify" style="display:none;">
+                        <p style="font-size:12px;color:#64748B;margin:0 0 12px;line-height:1.45;">
+                            Verify any approved certificate using its cryptographic approval serial code:
+                        </p>
+                        <form method="GET" action="{{ url_for('verification.public_verify_page') }}" onsubmit="handleDirectVerify(event, this)" style="display:flex;flex-direction:column;gap:10px;">
+                            <input type="text" id="consoleApprovalInput" name="code" required placeholder="e.g. AH-26-IT-0001-XXXX" style="width:100%;padding:10px 12px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;font-family:monospace;font-weight:700;box-sizing:border-box;background:#F8FAFC;outline:none;">
+                            <button type="submit" class="btn full" style="background:#047857;padding:10px;font-size:13px;font-weight:700;border-radius:10px;">
+                                🛡️ Verify Document Authenticity →
+                            </button>
+                        </form>
+                        <div style="margin-top:10px;text-align:center;">
+                            <button type="button" onclick="setSampleVerify('AH-26-IT-0412-7KQ3')" style="background:none;border:none;font-size:11.5px;color:var(--indigo-primary);font-weight:700;cursor:pointer;text-decoration:underline;">
+                                Try sample code: AH-26-IT-0412-7KQ3
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tab 4: QR Scanner -->
+                    <div id="tabContentQr" style="display:none;text-align:center;">
+                        <div style="width:54px;height:54px;border-radius:14px;background:rgba(79,70,229,0.1);color:var(--indigo-primary);display:grid;place-items:center;font-size:26px;margin:0 auto 12px;">
+                            📷
+                        </div>
+                        <h4 style="margin:0 0 6px;font-size:15px;font-weight:800;color:#0F172A;">Scan Document or Node QR</h4>
+                        <p style="font-size:12px;color:#64748B;margin:0 0 14px;line-height:1.5;">
+                            Use your device camera to verify a stamped PDF or join an institutional node instantly.
+                        </p>
+                        <div style="display:flex;flex-direction:column;gap:8px;">
+                            <a href="{{ url_for('verification.scan_qr_page') }}" class="btn full" style="padding:10px;font-size:13px;font-weight:700;border-radius:10px;">
+                                📷 Open Live QR Scanner →
+                            </a>
+                            <a href="{{ url_for('auth.join_institution') }}" class="btn secondary full" style="padding:9px;font-size:12px;font-weight:700;border-radius:10px;">
+                                🔗 Join Institutional Node via Code
                             </a>
                         </div>
                     </div>

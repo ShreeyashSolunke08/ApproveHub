@@ -80,10 +80,28 @@
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label>Designation / Post</label>
-                    <input type="text" name="designation" id="designationInput" placeholder="e.g. Student (F.Y.), Professor, HOD">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px;">
+                    <div class="form-group">
+                        <label>Designation / Post</label>
+                        <input type="text" name="designation" id="designationInput" placeholder="e.g. Student (F.Y.), Professor, HOD">
+                    </div>
+                    <div class="form-group">
+                        <label>Institutional Node Code</label>
+                        <input type="text" name="node_code" id="nodeCodeInput" placeholder="e.g. VITP-2026 or Node Code" style="text-transform:uppercase;font-family:monospace;font-weight:700;">
+                        <div style="font-size:11px;color:var(--tx-muted);margin-top:4px;">Enter your college/node code to join that network (optional for default).</div>
+                    </div>
                 </div>
+
+                {% if institutions %}
+                <div class="form-group" style="margin-top:-4px;">
+                    <label>Or Select Registered Institution Node</label>
+                    <select name="institution_id" id="institutionSelect">
+                        {% for inst in institutions %}
+                        <option value="{{ inst.id }}">{{ inst.name }} ({{ inst.code }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
 
                 <button type="submit" class="btn full" style="margin-top:4px;padding:13px;border-radius:14px;font-size:14px;">Complete Registration</button>
             </form>

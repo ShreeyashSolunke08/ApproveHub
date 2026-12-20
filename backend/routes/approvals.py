@@ -42,6 +42,42 @@ def approver_inbox():
         mark_filter=mark_filter
     )
 
+@approvals_bp.route("/approver/approved")
+@login_required
+@role_required("approver", "admin")
+def approver_approved():
+    user = get_current_user()
+    search_q = request.args.get("q", "").strip().lower()
+
+    all_approved = ApprovalStep.query.filter_by(
+        approver_id=user.id,
+        status="approved"
+    ).order_by(ApprovalStep.acted_at.desc()).all()
+
+    if search_q:
+        approved_steps = [
+            s for s in all_approved
+            if (
+                search_q in s.document.title.lower()
+                or search_q in s.document.applicant.name.lower()
+                or (s.approval_no and search_q in s.approval_no.lower())
+            )
+        ]
+    else:
+        approved_steps = all_approved
+
+    finalized_count = sum(1 for s in approved_steps if s.document.status == "approved")
+    in_progress_count = sum(1 for s in approved_steps if s.document.status in ("in_progress", "pending"))
+
+    return render_template(
+        "approver_approved.html",
+        user=user,
+        approved_steps=approved_steps,
+        finalized_count=finalized_count,
+        in_progress_count=in_progress_count,
+        search_q=search_q
+    )
+
 @approvals_bp.route("/approver/history")
 @login_required
 @role_required("approver", "admin")

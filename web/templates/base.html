@@ -56,7 +56,11 @@
         <!-- Desktop App Node Status Indicator -->
         <div class="desktop-only" style="display:flex;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;padding:6px 14px;border-radius:99px;font-size:12px;font-weight:700;color:#334155;box-shadow:0 2px 5px rgba(15,23,42,0.04);">
             <span style="width:8px;height:8px;border-radius:50%;background:#10B981;box-shadow:0 0 0 3px rgba(16,185,129,0.25);display:inline-block;animation:pulseGlow 2.5s infinite;"></span>
-            <span>VIT Pune Node • SHA-256 Protocol v2.4</span>
+            {% if current_user and current_user.institution %}
+                <span>{{ current_user.institution.name }} ({{ current_user.institution.code }}) • Node Active</span>
+            {% else %}
+                <span>ApproveHub Multi-Node • SHA-256 Protocol v2.4</span>
+            {% endif %}
         </div>
 
         <div class="top-actions">
@@ -109,6 +113,9 @@
             {% elif current_user.role == 'approver' %}
                 <a href="{{ url_for('approvals.approver_inbox') }}" class="{% if request.endpoint == 'approvals.approver_inbox' %}active{% endif %}">
                     📥 Approval Desk
+                </a>
+                <a href="{{ url_for('approvals.approver_approved') }}" class="{% if request.endpoint == 'approvals.approver_approved' %}active{% endif %}">
+                    ✅ Approved Docs
                 </a>
                 <a href="{{ url_for('approvals.approver_history') }}" class="{% if request.endpoint == 'approvals.approver_history' %}active{% endif %}">
                     📋 Action History
@@ -189,6 +196,10 @@
                     <a href="{{ url_for('approvals.approver_inbox') }}" class="app-tab-item {% if request.endpoint == 'approvals.approver_inbox' %}active{% endif %}">
                         <span class="tab-icon">📥</span>
                         <span>Desk</span>
+                    </a>
+                    <a href="{{ url_for('approvals.approver_approved') }}" class="app-tab-item {% if request.endpoint == 'approvals.approver_approved' %}active{% endif %}">
+                        <span class="tab-icon">✅</span>
+                        <span>Approved</span>
                     </a>
                     <a href="{{ url_for('approvals.approver_history') }}" class="app-tab-item {% if request.endpoint == 'approvals.approver_history' %}active{% endif %}">
                         <span class="tab-icon">📋</span>

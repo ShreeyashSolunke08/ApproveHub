@@ -159,7 +159,10 @@ def place_marks(doc_id):
     if document.applicant_id != user.id and user.role != "admin":
         abort(403)
         
-    approvers = User.query.filter_by(role="approver", is_active=True).all()
+    approver_q = User.query.filter_by(role="approver", is_active=True)
+    if user.institution_id:
+        approver_q = approver_q.filter_by(institution_id=user.institution_id)
+    approvers = approver_q.all()
     
     if request.method == "POST":
         data = request.get_json() if request.is_json else None
@@ -175,6 +178,11 @@ def place_marks(doc_id):
         
         for idx, step_info in enumerate(steps_data):
             approver_id = int(step_info.get("approver_id"))
+            target_approver = db.session.get(User, approver_id)
+            if not target_approver or target_approver.role not in ("approver", "admin"):
+                return jsonify({"error": f"Invalid approver selected (ID {approver_id})."}), 400
+            if user.institution_id and target_approver.institution_id and target_approver.institution_id != user.institution_id:
+                return jsonify({"error": "Selected approver does not belong to your institutional node."}), 403
             page_no = int(step_info.get("page_no", 1))
             pos_x = float(step_info.get("pos_x", 0.08 + (idx * 0.45)))
             pos_y = float(step_info.get("pos_y", 0.75))
@@ -295,7 +303,8 @@ def document_detail(doc_id):
     document = Document.query.get_or_404(doc_id)
     
     is_assigned = any(s.approver_id == user.id for s in document.approval_steps)
-    if document.applicant_id != user.id and not is_assigned and user.role != "admin":
+    is_same_inst_admin = (user.role == "admin" and (not user.institution_id or not document.institution_id or document.institution_id == user.institution_id))
+    if document.applicant_id != user.id and not is_assigned and not is_same_inst_admin:
         abort(403)
         
     timeline_events = Timeline.query.filter_by(document_id=doc_id).order_by(Timeline.timestamp.asc()).all()
@@ -318,7 +327,8 @@ def document_detail(doc_id):
 def _check_doc_access(document, user):
     """Enforces strict role-based and ownership-based access control (Anti-IDOR)."""
     is_approver = any(s.approver_id == user.id for s in document.approval_steps)
-    if document.applicant_id != user.id and not is_approver and user.role != "admin":
+    is_same_inst_admin = (user.role == "admin" and (not user.institution_id or not document.institution_id or document.institution_id == user.institution_id))
+    if document.applicant_id != user.id and not is_approver and not is_same_inst_admin:
         abort(403, description="Unauthorized: You do not have permission to access this requisition.")
 
 @documents_bp.route("/documents/<int:doc_id>/download")
