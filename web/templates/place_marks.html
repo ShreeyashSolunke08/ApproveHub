@@ -153,7 +153,7 @@
 
             <!-- Canvas Container with the REAL DOCUMENT loaded as crisp background image -->
             <div class="a4-container" style="margin:10px 0;overflow-x:auto;">
-                <div class="a4-page" id="a4Canvas" data-doc-id="{{ document.id }}" data-submit-url="{{ url_for('documents.place_marks', doc_id=document.id) }}" style="position:relative;width:540px;height:764px;background:#FFFFFF;border:2px solid #CBD5E1;box-shadow:0 12px 36px rgba(15,23,42,0.12);overflow:hidden;border-radius:8px;">
+                <div class="a4-page" id="a4Canvas" style="position:relative;width:540px;height:764px;background:#FFFFFF;border:2px solid #CBD5E1;box-shadow:0 12px 36px rgba(15,23,42,0.12);overflow:hidden;border-radius:8px;">
                     <!-- Real Document Rendered Page Background Image -->
                     <img id="realDocPageImg" src="{{ url_for('documents.render_document_page', doc_id=document.id, page_num=1) }}" alt="Real Document Page" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:1;user-select:none;">
 
@@ -219,5 +219,378 @@
     </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/place_marks.js') }}" defer></script>
+<script>
+let currentDocPage = 1;
+let totalDocPages = 1;
+
+// Fetch document page count
+async function loadDocInfo() {
+    try {
+        const resp = await fetch("/api/documents/{{ document.id }}/pages-info");
+        const data = await resp.json();
+        if (data && data.total_pages) {
+            totalDocPages = data.total_pages;
+            document.getElementById('totDocPages').textContent = totalDocPages;
+        }
+    } catch (e) {
+        // fallback default 1
+    }
+}
+loadDocInfo();
+
+function changeDocPage(delta) {
+    let next = currentDocPage + delta;
+    if (next < 1) next = 1;
+    if (next > totalDocPages) next = totalDocPages;
+    if (next !== currentDocPage) {
+        currentDocPage = next;
+        document.getElementById('curDocPage').textContent = currentDocPage;
+        document.getElementById('realDocPageImg').src = `/api/documents/{{ document.id }}/page/${currentDocPage}/render?t=${Date.now()}`;
+    }
+}
+
+// Quick resizing buttons
+function resizeMark(stepNum, deltaW, deltaH) {
+    const mark = document.getElementById(`mark_${stepNum}`);
+    if (!mark) return;
+    let curW = parseInt(mark.style.width) || 150;
+    let curH = parseInt(mark.style.height) || 55;
+    
+    let newW = Math.max(90, Math.min(280, curW + deltaW));
+    let newH = Math.max(35, Math.min(130, curH + deltaH));
+    
+    mark.style.width = newW + 'px';
+    mark.style.height = newH + 'px';
+    
+    // Convert to PDF typographical points (500px canvas = 595.0 pt page width)
+    let ptsW = Math.round((newW / 500) * 595.0);
+    let ptsH = Math.round((newH / 707) * 842.0);
+    mark.dataset.widthPts = ptsW;
+    mark.dataset.heightPts = ptsH;
+    
+    const dim = document.getElementById(`dim_${stepNum}`);
+    if (dim) dim.textContent = `${ptsW}×${ptsH} pt`;
+}
+
+function resizeQr(delta) {
+    const qr = document.getElementById('qrMark');
+    if (!qr) return;
+    let cur = parseInt(qr.style.width) || 72;
+    let newSize = Math.max(45, Math.min(130, cur + delta));
+    qr.style.width = newSize + 'px';
+    qr.style.height = newSize + 'px';
+    
+    let pts = Math.round((newSize / 500) * 595.0);
+    qr.dataset.qrSize = pts;
+    const txt = document.getElementById('qrDimText');
+    if (txt) txt.textContent = `${pts} pt`;
+}
+
+let currentSelectedElement = null;
+
+function setCanvasScale(widthPx) {
+    const canvas = document.getElementById('a4Canvas');
+    if (!canvas) return;
+    const heightPx = Math.round(widthPx * 1.4142);
+    canvas.style.width = widthPx + 'px';
+    canvas.style.height = heightPx + 'px';
+}
+
+function selectMark(el) {
+    document.querySelectorAll('.stamp-mark, .qr-stamp-mark').forEach(m => {
+        m.classList.remove('active-selected-mark');
+        m.style.outline = 'none';
+    });
+    currentSelectedElement = el;
+    el.classList.add('active-selected-mark');
+    el.style.outline = '2.5px solid #4F46E5';
+    el.style.outlineOffset = '2px';
+
+    const label = document.getElementById('selectedMarkLabel');
+    if (label) {
+        const isQr = el.classList.contains('qr-stamp-mark');
+        const name = isQr ? 'QR Verification Code' : (el.querySelector('.mark-name')?.textContent?.trim() || 'Signature Mark');
+        label.innerHTML = `Selected: <strong style="color:#0F172A;">${name}</strong> <span style="font-family:monospace;font-size:11px;">(X:${parseInt(el.style.left)||0}px, Y:${parseInt(el.style.top)||0}px)</span>`;
+    }
+}
+
+function nudgeSelected(dx, dy) {
+    if (!currentSelectedElement) {
+        // Auto select first mark if none selected
+        const first = document.querySelector('.stamp-mark') || document.querySelector('.qr-stamp-mark');
+        if (first) selectMark(first);
+        else return;
+    }
+    const el = currentSelectedElement;
+    const canvas = document.getElementById('a4Canvas');
+    const pRect = canvas.getBoundingClientRect();
+
+    let curLeft = parseFloat(el.style.left) || 0;
+    let curTop = parseFloat(el.style.top) || 0;
+
+    let newX = Math.round(Math.max(0, Math.min(curLeft + dx, pRect.width - el.offsetWidth)));
+    let newY = Math.round(Math.max(0, Math.min(curTop + dy, pRect.height - el.offsetHeight)));
+
+    el.style.left = `${newX}px`;
+    el.style.top = `${newY}px`;
+
+    el.dataset.posX = (newX / pRect.width).toFixed(4);
+    el.dataset.posY = (newY / pRect.height).toFixed(4);
+
+    const label = document.getElementById('selectedMarkLabel');
+    if (label) {
+        const isQr = el.classList.contains('qr-stamp-mark');
+        const name = isQr ? 'QR Verification Code' : (el.querySelector('.mark-name')?.textContent?.trim() || 'Signature Mark');
+        label.innerHTML = `Selected: <strong style="color:#0F172A;">${name}</strong> <span style="font-family:monospace;font-size:11px;">(X:${newX}px, Y:${newY}px)</span>`;
+    }
+}
+
+// Global Keyboard Precision Listener for Arrow Keys
+window.addEventListener('keydown', (e) => {
+    if (!currentSelectedElement) return;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        // If user is focused on an input/select, don't hijack
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 5 : 1; // 1px default micro-step, 5px with Shift!
+        let dx = 0, dy = 0;
+        if (e.key === 'ArrowLeft') dx = -step;
+        if (e.key === 'ArrowRight') dx = step;
+        if (e.key === 'ArrowUp') dy = -step;
+        if (e.key === 'ArrowDown') dy = step;
+        nudgeSelected(dx, dy);
+    }
+});
+
+// Setup Interactive Resizing Corner Grip and Dragging
+function initAdvancedMarks() {
+    const canvas = document.getElementById('a4Canvas');
+    if (!canvas) return;
+
+    document.querySelectorAll('.stamp-mark, .qr-stamp-mark').forEach(el => {
+        setupElementDragAndResize(el, canvas);
+    });
+
+    // Auto select first mark
+    const initial = document.querySelector('.stamp-mark');
+    if (initial) selectMark(initial);
+}
+
+function setupElementDragAndResize(el, canvas) {
+    const grip = el.querySelector('.resize-grip');
+    let isDragging = false;
+    let isResizing = false;
+    let startX = 0, startY = 0;
+    let startLeft = 0, startTop = 0;
+    let startWidth = 0, startHeight = 0;
+
+    // Resizing via bottom-right grip
+    if (grip) {
+        grip.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            selectMark(el);
+            isResizing = true;
+            el.classList.add('resizing');
+            grip.setPointerCapture(e.pointerId);
+            startX = e.clientX;
+            startY = e.clientY;
+            startWidth = el.offsetWidth;
+            startHeight = el.offsetHeight;
+            e.preventDefault();
+        });
+
+        grip.addEventListener('pointermove', (e) => {
+            if (!isResizing) return;
+            const deltaX = e.clientX - startX;
+            const deltaY = e.clientY - startY;
+
+            let newW = Math.max(el.classList.contains('qr-stamp-mark') ? 45 : 90, startWidth + deltaX);
+            let newH = el.classList.contains('qr-stamp-mark') ? newW : Math.max(35, startHeight + deltaY);
+
+            el.style.width = newW + 'px';
+            el.style.height = newH + 'px';
+
+            const ptsW = Math.round((newW / 500) * 595.0);
+            const ptsH = Math.round((newH / 707) * 842.0);
+
+            if (el.classList.contains('qr-stamp-mark')) {
+                el.dataset.qrSize = ptsW;
+                const txt = document.getElementById('qrDimText');
+                if (txt) txt.textContent = `${ptsW} pt`;
+            } else {
+                el.dataset.widthPts = ptsW;
+                el.dataset.heightPts = ptsH;
+                const dim = el.querySelector('.dim-badge');
+                if (dim) dim.textContent = `${ptsW}×${ptsH} pt`;
+            }
+        });
+
+        grip.addEventListener('pointerup', (e) => {
+            if (isResizing) {
+                grip.releasePointerCapture(e.pointerId);
+                isResizing = false;
+                el.classList.remove('resizing');
+            }
+        });
+    }
+
+    // Dragging whole element
+    el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.resize-grip') || e.target.closest('.mark-ctrl-btn')) return;
+        selectMark(el);
+        isDragging = true;
+        el.setPointerCapture(e.pointerId);
+        const rect = el.getBoundingClientRect();
+        const pRect = canvas.getBoundingClientRect();
+        startX = e.clientX;
+        startY = e.clientY;
+        startLeft = rect.left - pRect.left;
+        startTop = rect.top - pRect.top;
+        e.preventDefault();
+    });
+
+    el.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const pRect = canvas.getBoundingClientRect();
+        const deltaX = e.clientX - startX;
+        const deltaY = e.clientY - startY;
+
+        // Smooth fine-grained movement with zero border constraint (0px to max edge)
+        let newX = Math.round(Math.max(0, Math.min(startLeft + deltaX, pRect.width - el.offsetWidth)));
+        let newY = Math.round(Math.max(0, Math.min(startTop + deltaY, pRect.height - el.offsetHeight)));
+
+        el.style.left = `${newX}px`;
+        el.style.top = `${newY}px`;
+
+        el.dataset.posX = (newX / pRect.width).toFixed(4);
+        el.dataset.posY = (newY / pRect.height).toFixed(4);
+
+        const label = document.getElementById('selectedMarkLabel');
+        if (label) {
+            const isQr = el.classList.contains('qr-stamp-mark');
+            const name = isQr ? 'QR Verification Code' : (el.querySelector('.mark-name')?.textContent?.trim() || 'Signature Mark');
+            label.innerHTML = `Selected: <strong style="color:#0F172A;">${name}</strong> <span style="font-family:monospace;font-size:11px;">(X:${newX}px, Y:${newY}px)</span>`;
+        }
+    });
+
+    el.addEventListener('pointerup', (e) => {
+        if (isDragging) {
+            el.releasePointerCapture(e.pointerId);
+            isDragging = false;
+        }
+    });
+}
+
+function resetToStandardLayout() {
+    const mark1 = document.getElementById('mark_1');
+    const mark2 = document.getElementById('mark_2');
+    const qr = document.getElementById('qrMark');
+
+    if (qr) {
+        qr.style.left = '390px';
+        qr.style.top = '20px';
+        qr.style.width = '72px';
+        qr.style.height = '72px';
+        qr.dataset.posX = '0.78';
+        qr.dataset.posY = '0.03';
+        qr.dataset.qrSize = '54';
+        const txt = document.getElementById('qrDimText');
+        if (txt) txt.textContent = '54 pt';
+    }
+    if (mark1) {
+        mark1.style.left = '35px';
+        mark1.style.top = '510px';
+        mark1.style.width = '150px';
+        mark1.style.height = '55px';
+        mark1.dataset.posX = '0.07';
+        mark1.dataset.posY = '0.72';
+        mark1.dataset.widthPts = '140';
+        mark1.dataset.heightPts = '50';
+        const dim1 = document.getElementById('dim_1');
+        if (dim1) dim1.textContent = '140×50 pt';
+    }
+    if (mark2) {
+        mark2.style.left = '260px';
+        mark2.style.top = '510px';
+        mark2.style.width = '150px';
+        mark2.style.height = '55px';
+        mark2.dataset.posX = '0.52';
+        mark2.dataset.posY = '0.72';
+        mark2.dataset.widthPts = '140';
+        mark2.dataset.heightPts = '50';
+        const dim2 = document.getElementById('dim_2');
+        if (dim2) dim2.textContent = '140×50 pt';
+    }
+}
+
+async function submitApprovalChain() {
+    const btn = document.getElementById('submitChainBtn');
+    btn.disabled = true;
+    btn.textContent = "Routing Document...";
+
+    const stepCards = document.querySelectorAll('.step-card');
+    const stepsPayload = [];
+
+    stepCards.forEach((card, idx) => {
+        const stepNum = card.dataset.step;
+        const nameSelect = card.querySelector('.name-select');
+        const mark = document.getElementById(`mark_${stepNum}`);
+        const markType = card.querySelector(`input[name="mark_type_${stepNum}"]:checked`)?.value || 'signature';
+
+        if (nameSelect && nameSelect.value) {
+            stepsPayload.push({
+                approver_id: nameSelect.value,
+                page_no: currentDocPage,
+                pos_x: parseFloat(mark?.dataset.posX || (0.08 + idx * 0.45)),
+                pos_y: parseFloat(mark?.dataset.posY || 0.72),
+                width_pts: parseFloat(mark?.dataset.widthPts || 140.0),
+                height_pts: parseFloat(mark?.dataset.heightPts || 50.0),
+                mark_type: markType
+            });
+        }
+    });
+
+    if (stepsPayload.length === 0) {
+        alert("Please select at least one approver.");
+        btn.disabled = false;
+        btn.textContent = "Confirm Placements & Route Request →";
+        return;
+    }
+
+    const qrMark = document.getElementById('qrMark');
+    const qrPayload = {
+        pos_x: parseFloat(qrMark?.dataset.posX || 0.78),
+        pos_y: parseFloat(qrMark?.dataset.posY || 0.03),
+        page_no: currentDocPage,
+        qr_size: parseFloat(qrMark?.dataset.qrSize || 54.0)
+    };
+
+    try {
+        const resp = await fetch("{{ url_for('documents.place_marks', doc_id=document.id) }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                steps: stepsPayload,
+                qr_position: qrPayload
+            })
+        });
+        const res = await resp.json();
+        if (resp.ok && res.success) {
+            window.location.href = res.redirect_url;
+        } else {
+            alert(res.error || "Failed to configure approval chain.");
+            btn.disabled = false;
+            btn.textContent = "Confirm Placements & Route Request →";
+        }
+    } catch (err) {
+        alert("Network error.");
+        btn.disabled = false;
+        btn.textContent = "Confirm Placements & Route Request →";
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    initAdvancedMarks();
+});
+</script>
 {% endblock %}

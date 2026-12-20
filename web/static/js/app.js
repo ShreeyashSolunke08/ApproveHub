@@ -343,31 +343,3 @@ async function submitApprovalWithPin() {
         if (errorEl) errorEl.textContent = "Network error. Try again.";
     }
 }
-
-// PWA Installation & Service Worker Registration
-let deferredPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    const btn = document.getElementById('pwaInstallBtn');
-    if (btn) btn.style.display = 'inline-flex';
-});
-
-function installPWA() {
-    if (deferredPrompt) {
-        deferredPrompt.prompt();
-        deferredPrompt.userChoice.then(() => {
-            deferredPrompt = null;
-            const btn = document.getElementById('pwaInstallBtn');
-            if (btn) btn.style.display = 'none';
-        });
-    } else {
-        alert("To install ApproveHub on your mobile or desktop:\n\n• On Chrome / Edge (Desktop): Click the Install icon in the browser address bar.\n• On Android: Tap the 3 dots menu (⋮) and select 'Add to Home screen' or 'Install App'.\n• On iPhone / iPad Safari: Tap the Share button (⎋) and select 'Add to Home Screen'.");
-    }
-}
-
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/static/sw.js').catch(() => {});
-    });
-}
