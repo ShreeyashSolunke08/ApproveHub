@@ -1,0 +1,2 @@
+# Exclude archived mockups, reports, and one-off scripts from GitHub language stats
+archive/** linguist-vendored
