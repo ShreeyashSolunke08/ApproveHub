@@ -39,12 +39,13 @@ def _ensure_integrity_columns():
     """Idempotently add new cryptographic audit columns to existing databases."""
     from sqlalchemy import inspect, text
     inspector = inspect(db.engine)
+    dt_type = "TIMESTAMP" if db.engine.dialect.name == "postgresql" else "DATETIME"
     migrations = {
         "documents": [
             ("worm_path", "VARCHAR(255)"),
-            ("worm_locked_at", "DATETIME"),
+            ("worm_locked_at", dt_type),
             ("anchor_hash", "VARCHAR(64)"),
-            ("anchored_at", "DATETIME"),
+            ("anchored_at", dt_type),
         ],
         "approval_steps": [
             ("canonical_payload", "TEXT"),

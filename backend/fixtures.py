@@ -101,9 +101,11 @@ def seed_database(app):
     with app.app_context():
         db.create_all()
 
-        # Automatic schema sync for SQLite and PostgreSQL
-        from sqlalchemy import text
+        # Automatic schema sync for SQLite and PostgreSQL (inspect first to avoid Postgres error logs)
+        from sqlalchemy import inspect, text
         from backend.models import generate_node_uid, generate_user_uid
+        inspector = inspect(db.engine)
+        column_cache = {}
         for table, col, col_type in [
             ('institutions', 'node_uid', 'VARCHAR(36)'),
             ('institutions', 'org_type', 'VARCHAR(40) DEFAULT \'college\''),
@@ -118,11 +120,14 @@ def seed_database(app):
             ('approval_steps', 'width_pts', 'FLOAT DEFAULT 140.0'),
             ('approval_steps', 'height_pts', 'FLOAT DEFAULT 50.0'),
         ]:
-            try:
+            if not inspector.has_table(table):
+                continue
+            if table not in column_cache:
+                column_cache[table] = {c["name"] for c in inspector.get_columns(table)}
+            if col not in column_cache[table]:
                 db.session.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
-                db.session.commit()
-            except Exception:
-                db.session.rollback()
+                column_cache[table].add(col)
+        db.session.commit()
 
         # Backfill non-integer nodal & user UIDs for any existing records
         for existing_inst in Institution.query.all():

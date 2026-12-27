@@ -31,6 +31,10 @@ class Config:
         raw_db_url = raw_db_url.replace("postgresql://", "postgresql+psycopg://", 1)
     SQLALCHEMY_DATABASE_URI = raw_db_url or f"sqlite:///{os.path.join(BASE_DIR, 'approvehub.db')}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+    }
 
     # Upload directory hierarchy
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")

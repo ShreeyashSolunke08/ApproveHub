@@ -306,6 +306,14 @@ class TestAuditIntegrity(unittest.TestCase):
                         step.record_signature = orig_rs
                         db.session.commit()
 
+    def test_postgres_migration_uses_timestamp_not_datetime(self):
+        with open("app.py", "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('dt_type = "TIMESTAMP" if db.engine.dialect.name == "postgresql" else "DATETIME"', src)
+        with open("backend/fixtures.py", "r", encoding="utf-8") as f:
+            fix_src = f.read()
+        self.assertIn("inspector.get_columns(table)", fix_src)
+
 
 if __name__ == "__main__":
     unittest.main()
