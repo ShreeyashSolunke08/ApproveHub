@@ -655,13 +655,17 @@ def api_auth_upload_avatar():
     os.makedirs(upload_dir, exist_ok=True)
     
     # Check if multipart file or json base64
+    from backend.utils.validators import sanitize_and_save_image
+
     if "avatar" in request.files:
         file = request.files["avatar"]
         if file and file.filename and allowed_file(file.filename):
-            ext = file.filename.rsplit(".", 1)[1].lower()
-            filename = f"avatar_{user.id}_{int(datetime.now().timestamp())}.{ext}"
+            filename = f"avatar_{user.id}_{int(datetime.now().timestamp())}.png"
             target_path = os.path.join(upload_dir, filename)
-            file.save(target_path)
+            try:
+                sanitize_and_save_image(file.read(), target_path, max_bytes=5 * 1024 * 1024, max_dim=512, output_format="PNG")
+            except Exception as img_err:
+                return jsonify({"success": False, "error": f"Invalid image payload: {str(img_err)}"}), 400
             user.avatar_path = target_path
             user.avatar_url = f"/user/avatar/{user.id}"
             db.session.commit()
@@ -680,8 +684,7 @@ def api_auth_upload_avatar():
             file_bytes = base64.b64decode(encoded)
             filename = f"avatar_{user.id}_{int(datetime.now().timestamp())}.png"
             target_path = os.path.join(upload_dir, filename)
-            with open(target_path, "wb") as f:
-                f.write(file_bytes)
+            sanitize_and_save_image(file_bytes, target_path, max_bytes=5 * 1024 * 1024, max_dim=512, output_format="PNG")
             user.avatar_path = target_path
             user.avatar_url = f"/user/avatar/{user.id}"
             db.session.commit()
@@ -757,14 +760,14 @@ def api_save_signature():
     
     if sig_data and "," in sig_data:
         try:
+            from backend.utils.validators import sanitize_and_save_image
             _, encoded = sig_data.split(",", 1)
             file_bytes = base64.b64decode(encoded)
             upload_dir = os.path.join("uploads", "assets")
             os.makedirs(upload_dir, exist_ok=True)
             filename = f"sig_{user.id}_sketch.png"
             target_path = os.path.join(upload_dir, filename)
-            with open(target_path, "wb") as f:
-                f.write(file_bytes)
+            sanitize_and_save_image(file_bytes, target_path, max_bytes=2 * 1024 * 1024, max_dim=1024, output_format="PNG")
             user.signature_path = target_path
             db.session.commit()
             

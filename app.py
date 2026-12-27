@@ -150,6 +150,32 @@ def create_app():
         filename = f"google{token}.html"
         return send_from_directory(app.static_folder, filename, mimetype="text/html")
 
+    @app.route("/health")
+    def health_check():
+        """Operational health check endpoint verifying app and database connectivity."""
+        from datetime import datetime, timezone
+        from flask import jsonify
+        from sqlalchemy import text
+        try:
+            db.session.execute(text("SELECT 1"))
+            return jsonify({
+                "status": "ok",
+                "database": "connected",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }), 200
+        except Exception as exc:
+            logger.error("Health check failed: %s", exc)
+            return jsonify({"status": "error", "database": "disconnected"}), 503
+
+    @app.after_request
+    def apply_security_headers(response):
+        """Apply baseline HTTP security headers across all responses."""
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=()")
+        return response
+
     # Custom error handlers with professional error pages
     @app.errorhandler(403)
     def forbidden(e):

@@ -164,3 +164,16 @@ def verify_uploaded_file():
 @verification_bp.route("/scan-qr")
 def scan_qr_page():
     return render_template("scan_qr.html")
+
+
+@verification_bp.route("/api/verify/evidence", methods=["POST"])
+def api_verify_evidence_bundle():
+    """Independently verify an exported ApproveHub JSON evidence bundle."""
+    from backend.utils.audit_integrity import verify_evidence_bundle
+
+    payload = request.get_json(silent=True)
+    if not payload:
+        return jsonify({"valid": False, "error": "Invalid or missing JSON evidence bundle."}), 400
+    result = verify_evidence_bundle(payload)
+    status_code = 200 if result.get("valid") else 400
+    return jsonify(result), status_code

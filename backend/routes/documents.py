@@ -566,3 +566,27 @@ def download_audit_certificate(doc_id):
     )
 
 
+@documents_bp.route("/documents/<int:doc_id>/evidence.json")
+def download_evidence_bundle(doc_id):
+    """
+    Export a portable, self-contained cryptographic evidence bundle (JSON)
+    for independent verification.
+    """
+    import json
+    from backend.utils.audit_integrity import export_evidence_bundle
+
+    document = Document.query.get_or_404(doc_id)
+    user = get_current_user()
+    if document.status != "approved":
+        if not user:
+            return redirect(url_for("auth.login_page"))
+        _check_doc_access(document, user)
+
+    bundle = export_evidence_bundle(document)
+    return Response(
+        json.dumps(bundle, indent=2, ensure_ascii=False),
+        mimetype="application/json",
+        headers={"Content-Disposition": f"attachment; filename=ApproveHub_Evidence_Doc_{doc_id}.json"},
+    )
+
+

@@ -149,6 +149,52 @@ class TestAuditIntegrity(unittest.TestCase):
             # Clean up read-only bit so TemporaryDirectory can remove it on Windows
             os.chmod(worm_path, stat.S_IWRITE | stat.S_IREAD)
 
+    def test_health_and_security_headers(self):
+        with self.app.test_client() as client:
+            resp = client.get("/health")
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertEqual(data["status"], "ok")
+            self.assertEqual(data["database"], "connected")
+            self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(resp.headers.get("X-Frame-Options"), "SAMEORIGIN")
+
+    def test_image_sanitizer_rejects_disguised_payload(self):
+        from backend.utils.validators import sanitize_and_save_image
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = os.path.join(tmpdir, "clean.png")
+            with self.assertRaises(Exception):
+                sanitize_and_save_image(b"not-a-valid-image-payload", out)
+
+    def test_evidence_bundle_export_and_tamper_detection(self):
+        from backend.utils.audit_integrity import (
+            export_evidence_bundle,
+            verify_evidence_bundle,
+            build_canonical_approval_record,
+            sign_canonical_record,
+        )
+        from backend.models import Document
+        with self.app.app_context():
+            doc = Document.query.filter_by(status="approved").first()
+            if not doc:
+                self.skipTest("No seeded approved document available")
+            # Ensure approved steps have canonical signed records for bundle verification
+            for st in doc.approval_steps:
+                if st.status == "approved" and not st.canonical_payload:
+                    rec = build_canonical_approval_record(doc, st, st.approver, "2026-12-27T14:00:00+00:00", st.remark or "")
+                    cp, rh, rs = sign_canonical_record(rec)
+                    st.canonical_payload = cp
+                    st.record_hash = rh
+                    st.record_signature = rs
+            bundle = export_evidence_bundle(doc)
+            check = verify_evidence_bundle(bundle)
+            self.assertTrue(check["valid"])
+
+            # Mutating exported evidence must fail verification
+            bundle["bundle"]["document"]["title"] = "Tampered Title"
+            bad_check = verify_evidence_bundle(bundle)
+            self.assertFalse(bad_check["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

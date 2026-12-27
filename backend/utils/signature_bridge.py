@@ -142,6 +142,7 @@ def complete_mobile_session(token, signature_base64):
     try:
         from backend.models import db, User
         from backend.utils.stamping import restamp_user_approved_documents
+        from backend.utils.validators import sanitize_and_save_image
 
         _, encoded = signature_base64.split(",", 1)
         file_bytes = base64.b64decode(encoded)
@@ -151,8 +152,7 @@ def complete_mobile_session(token, signature_base64):
         filename = f"sig_{user_id}_sketch.png"
         target_path = os.path.join(upload_dir, filename)
 
-        with open(target_path, "wb") as f:
-            f.write(file_bytes)
+        sanitize_and_save_image(file_bytes, target_path, max_bytes=2 * 1024 * 1024, max_dim=1024, output_format="PNG")
 
         user = User.query.get(user_id)
         if user:

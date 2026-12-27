@@ -517,3 +517,133 @@ def verify_worm_copy(worm_path: str, expected_hash: str) -> dict:
         "readonly": is_readonly,
         "hash_ok": hash_ok,
     }
+
+
+# ==============================================================================
+# 6. PORTABLE SELF-CONTAINED EVIDENCE BUNDLE
+# ==============================================================================
+
+def export_evidence_bundle(doc, signing_key: bytes = None) -> dict:
+    """
+    Build a portable, self-contained JSON evidence bundle for independent
+    verification without vendor/database lock-in.
+    """
+    approved_steps = [s for s in doc.approval_steps if s.status == "approved"]
+    steps_payload = []
+    for s in approved_steps:
+        steps_payload.append({
+            "step_order": s.step_order,
+            "approval_no": s.approval_no,
+            "approver_name": s.approver.name if s.approver else "Unknown",
+            "approver_email": s.approver.email if s.approver else "",
+            "approver_designation": s.approver.designation if s.approver else "",
+            "mark_type": s.mark_type,
+            "acted_at": _format_ts(s.acted_at),
+            "canonical_payload": s.canonical_payload,
+            "record_hash": s.record_hash,
+            "record_signature": s.record_signature,
+            "tsa": {
+                "status": s.tsa_status,
+                "url": s.tsa_url,
+                "serial": s.tsa_serial,
+                "gen_time": s.tsa_gen_time,
+                "token_b64": s.tsa_token_b64,
+            },
+        })
+
+    timeline_payload = [
+        {
+            "id": ev.id,
+            "event": ev.event,
+            "details": ev.details or "",
+            "user_id": ev.user_id,
+            "ip_address": ev.ip_address or "",
+            "timestamp": _format_ts(ev.timestamp),
+            "prev_hash": ev.prev_hash,
+            "entry_hash": ev.entry_hash,
+        }
+        for ev in doc.timeline_events
+    ]
+
+    bundle_core = {
+        "schema": "approvehub.evidence_bundle.v1",
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "document": {
+            "id": doc.id,
+            "title": doc.title,
+            "document_type": doc.document_type,
+            "institution_id": doc.institution_id,
+            "institution_name": doc.institution.name if doc.institution else "",
+            "status": doc.status,
+            "original_hash": doc.original_hash,
+            "final_hash": doc.final_hash,
+            "anchor_hash": doc.anchor_hash,
+            "anchored_at": _format_ts(doc.anchored_at),
+            "worm_protected": bool(doc.worm_path),
+            "created_at": _format_ts(doc.created_at),
+        },
+        "approval_steps": steps_payload,
+        "timeline": timeline_payload,
+    }
+    _, bundle_hash, bundle_sig = sign_canonical_record(bundle_core, signing_key=signing_key)
+    return {
+        "bundle": bundle_core,
+        "bundle_hash": bundle_hash,
+        "bundle_signature": bundle_sig,
+    }
+
+
+def verify_evidence_bundle(exported: dict, signing_key: bytes = None) -> dict:
+    """Independently verify a portable ApproveHub evidence bundle."""
+    if not isinstance(exported, dict) or "bundle" not in exported:
+        return {"valid": False, "error": "Invalid evidence bundle structure."}
+
+    bundle = exported["bundle"]
+    _, expected_hash, expected_sig = sign_canonical_record(bundle, signing_key=signing_key)
+    bundle_hash_ok = hmac.compare_digest(exported.get("bundle_hash", ""), expected_hash)
+    bundle_sig_ok = hmac.compare_digest(exported.get("bundle_signature", ""), expected_sig)
+
+    step_results = []
+    for st in bundle.get("approval_steps", []):
+        raw_cp = st.get("canonical_payload")
+        if not raw_cp or not st.get("record_signature"):
+            step_results.append({"step_order": st.get("step_order"), "valid": False})
+            continue
+        try:
+            parsed = json.loads(raw_cp)
+            _, r_hash, r_sig = sign_canonical_record(parsed, signing_key=signing_key)
+            ok = (
+                hmac.compare_digest(st.get("record_hash", ""), r_hash)
+                and hmac.compare_digest(st.get("record_signature", ""), r_sig)
+            )
+            step_results.append({"step_order": st.get("step_order"), "valid": ok})
+        except Exception:
+            step_results.append({"step_order": st.get("step_order"), "valid": False})
+
+    tl_results_ok = True
+    for ev in bundle.get("timeline", []):
+        if not ev.get("entry_hash"):
+            continue
+        recomputed = compute_timeline_entry_hash(
+            document_id=bundle.get("document", {}).get("id"),
+            user_id=ev.get("user_id"),
+            event=ev.get("event", ""),
+            details=ev.get("details", ""),
+            ip_address=ev.get("ip_address", ""),
+            timestamp_iso=ev.get("timestamp", ""),
+            prev_hash=ev.get("prev_hash") or GENESIS_HASH,
+        )
+        if not hmac.compare_digest(ev["entry_hash"], recomputed):
+            tl_results_ok = False
+            break
+
+    steps_ok = bool(step_results) and all(r["valid"] for r in step_results)
+    overall = bundle_hash_ok and bundle_sig_ok and steps_ok and tl_results_ok
+    return {
+        "valid": overall,
+        "bundle_hash_ok": bundle_hash_ok,
+        "bundle_signature_ok": bundle_sig_ok,
+        "steps_all_valid": steps_ok,
+        "timeline_entries_valid": tl_results_ok,
+        "step_results": step_results,
+    }

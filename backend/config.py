@@ -57,3 +57,5 @@ class Config:
     # Security parameters
     MAX_PIN_ATTEMPTS = 5                     # Account lockout after N failed PIN attempts
     PIN_LOCKOUT_MINUTES = 15                 # Lockout cooldown duration in minutes
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"

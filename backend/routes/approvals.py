@@ -153,7 +153,15 @@ def take_approval_action(step_id):
     pin = data.get("pin", "")
     remark = data.get("remark", "").strip()
     reject_reason = data.get("reject_reason", "")
-    
+
+    # Idempotency guard: prevent duplicate decisions on already-processed steps
+    if action in ("approve", "compliance", "reject") and step.status != "pending":
+        return jsonify({
+            "error": f"This step has already been processed (current status: {step.status}).",
+            "idempotent": True,
+            "status": step.status,
+        }), 409
+
     now = datetime.now(timezone.utc)
 
     try:

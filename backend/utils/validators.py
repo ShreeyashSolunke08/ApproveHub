@@ -10,6 +10,31 @@ Institution: VIT Pune, Department of Information Technology
 """
 
 import os
+from io import BytesIO
+from PIL import Image
+
+
+def sanitize_and_save_image(raw_bytes, output_path, max_bytes=5 * 1024 * 1024, max_dim=1024, output_format="PNG"):
+    """
+    Validates, strips metadata/EXIF, and re-encodes an uploaded image using Pillow.
+    Prevents polyglot/embedded script payloads and enforces size/dimension bounds.
+    """
+    if not raw_bytes or len(raw_bytes) > max_bytes:
+        raise ValueError(f"Image size must be between 1 byte and {max_bytes // (1024 * 1024)} MB.")
+
+    with Image.open(BytesIO(raw_bytes)) as probe:
+        probe.verify()
+
+    with Image.open(BytesIO(raw_bytes)) as img:
+        if output_format.upper() == "PNG":
+            clean = img.convert("RGBA")
+        else:
+            clean = img.convert("RGB")
+        clean.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        clean.save(output_path, format=output_format.upper(), optimize=True)
+    return output_path
+
 
 def validate_pdf_file(file_storage, max_bytes=10 * 1024 * 1024):
     """

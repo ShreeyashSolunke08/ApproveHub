@@ -92,12 +92,18 @@
                     {% endif %}
 
                     {% if result.document_id %}
-                    <div style="text-align:center;margin-top:18px;padding-top:14px;border-top:1px solid rgba(16,185,129,0.2);">
+                    <div style="text-align:center;margin-top:18px;padding-top:14px;border-top:1px solid rgba(16,185,129,0.2);display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
                         <a href="{{ url_for('documents.download_audit_certificate', doc_id=result.document_id) }}" class="btn secondary" style="background:#FFFFFF;border:1.5px solid #059669;color:#059669;font-weight:700;font-size:12.5px;padding:8px 18px;display:inline-flex;align-items:center;gap:6px;">
                             <span>📜</span> Download Official Cryptographic Audit Certificate PDF
                         </a>
+                        <a href="{{ url_for('documents.download_evidence_bundle', doc_id=result.document_id) }}" class="btn secondary" style="background:#FFFFFF;border:1.5px solid #4F46E5;color:#4F46E5;font-weight:700;font-size:12.5px;padding:8px 18px;display:inline-flex;align-items:center;gap:6px;">
+                            <span>📦</span> Export Portable Evidence JSON
+                        </a>
                     </div>
                     {% endif %}
+                    <div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.04);font-size:11px;color:var(--tx-muted);line-height:1.5;">
+                        ℹ️ <b>Verification Scope:</b> ApproveHub provides institutional workflow authentication, SHA-256 tamper-evidence, and cryptographic audit trails. It is not a substitute for a CCA-licensed PKI digital signature certificate under the Information Technology Act.
+                    </div>
                 </div>
                 {% endif %}
             {% elif not_found %}
