@@ -177,6 +177,9 @@ function switchDashboardTab(status, btn) {
         } else if (status === 'in_progress') {
             const s = card.getAttribute('data-status');
             card.style.display = (s === 'pending' || s === 'in_progress') ? 'flex' : 'none';
+        } else if (status === 'rejected') {
+            const s = card.getAttribute('data-status');
+            card.style.display = (s === 'rejected' || s === 'compliance') ? 'flex' : 'none';
         } else {
             card.style.display = (card.getAttribute('data-status') === status) ? 'flex' : 'none';
         }

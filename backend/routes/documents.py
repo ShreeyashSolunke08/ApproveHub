@@ -36,7 +36,19 @@ STAFF_DOC_TYPES = [
 @documents_bp.route("/")
 def home():
     user = get_current_user()
-    return render_template("index.html", user=user)
+    if user:
+        if user.role == "approver":
+            return redirect(url_for("approvals.approver_inbox"))
+        if user.role == "admin":
+            return redirect(url_for("admin.admin_dashboard"))
+        return redirect(url_for("documents.applicant_dashboard"))
+    return render_template("index.html", user=None)
+
+
+@documents_bp.route("/demo")
+def demo_pitch_page():
+    """Dedicated project pitch, architecture overview, and interactive demo page."""
+    return render_template("demo.html", allow_demo=current_app.config.get("ALLOW_DEMO_LOGIN", True))
 
 @documents_bp.route("/download-apk")
 @documents_bp.route("/download/app")

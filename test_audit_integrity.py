@@ -314,6 +314,26 @@ class TestAuditIntegrity(unittest.TestCase):
             fix_src = f.read()
         self.assertIn("inspector.get_columns(table)", fix_src)
 
+    def test_logged_in_home_redirects_and_demo_page_renders(self):
+        with self.app.test_client() as client:
+            # Public /demo pitch page
+            demo_resp = client.get("/demo")
+            self.assertEqual(demo_resp.status_code, 200)
+            self.assertIn(b"ApproveHub: Paperless Approvals", demo_resp.data)
+
+            # Logged-in user visiting / is redirected to their workspace
+            user = User.query.filter_by(role="applicant").first()
+            with client.session_transaction() as sess:
+                sess["user_id"] = user.id
+                sess["user_role"] = user.role
+            home_resp = client.get("/", follow_redirects=False)
+            self.assertEqual(home_resp.status_code, 302)
+            self.assertTrue(any(p in home_resp.headers.get("Location", "") for p in ("/user", "/dashboard")))
+
+            # Logout redirects back to homepage /
+            out_resp = client.get("/logout", follow_redirects=False)
+            self.assertEqual(out_resp.status_code, 302)
+
 
 if __name__ == "__main__":
     unittest.main()

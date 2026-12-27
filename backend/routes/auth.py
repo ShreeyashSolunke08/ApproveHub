@@ -297,7 +297,7 @@ def institution_join_qr(inst_id):
 @auth_bp.route("/logout")
 def logout():
     logout_user()
-    return redirect(url_for("auth.login_page"))
+    return redirect(url_for("documents.home"))
 
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password_page():
