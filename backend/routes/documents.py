@@ -8,6 +8,7 @@ from backend.models import db, Document, ApprovalStep, Timeline, User
 from backend.utils.security import login_required, get_current_user, generate_random_approval_no
 from backend.utils.hashing import sha256_file, verify_file
 from backend.utils.validators import validate_pdf_file
+from backend.utils.audit_integrity import append_timeline_event
 
 documents_bp = Blueprint("documents", __name__)
 
@@ -136,14 +137,13 @@ def upload_document():
         db.session.commit()
         
         # Log upload in audit timeline
-        tl = Timeline(
+        append_timeline_event(
             document_id=doc.id,
             user_id=user.id,
             event="DOCUMENT_UPLOADED",
             details=f"File '{file.filename}' uploaded ({title}). SHA-256: {original_hash[:16]}...",
             ip_address=request.remote_addr
         )
-        db.session.add(tl)
         db.session.commit()
         
         return redirect(url_for("documents.place_marks", doc_id=doc.id))
@@ -220,14 +220,13 @@ def place_marks(doc_id):
         document.status = "pending"
         
         # Add timeline event
-        tl = Timeline(
+        append_timeline_event(
             document_id=document.id,
             user_id=user.id,
             event="WORKFLOW_ROUTED",
             details=f"Approval chain assigned: {len(steps_data)} authority levels with custom QR position.",
             ip_address=request.remote_addr
         )
-        db.session.add(tl)
         db.session.commit()
         
         return jsonify({"success": True, "redirect_url": url_for("documents.document_detail", doc_id=document.id)})
@@ -383,13 +382,13 @@ def withdraw_document(doc_id):
                 step.remark = f"Application withdrawn by applicant {user.name}."
                 
         # Record in timeline
-        tl = Timeline(
+        append_timeline_event(
             document_id=document.id,
             user_id=user.id,
             event="APPLICATION_WITHDRAWN",
-            details=f"Application '{document.title}' was taken back / withdrawn by applicant {user.name}."
+            details=f"Application '{document.title}' was taken back / withdrawn by applicant {user.name}.",
+            ip_address=request.remote_addr
         )
-        db.session.add(tl)
         db.session.commit()
         flash(f"Application '{document.title}' has been successfully withdrawn.", "info")
     except Exception as e:
@@ -447,14 +446,13 @@ def resubmit_compliance(doc_id):
         document.status = "in_progress" if document.current_step > 1 else "pending"
         
         detail_msg = f"Compliance requirements addressed by applicant {user.name}. Notes: '{notes or 'Corrections completed'}'{updated_file_msg}"
-        tl = Timeline(
+        append_timeline_event(
             document_id=document.id,
             user_id=user.id,
             event="COMPLIANCE_RESOLVED",
             details=detail_msg,
             ip_address=request.remote_addr
         )
-        db.session.add(tl)
         db.session.commit()
         
         flash("Compliance corrections submitted successfully! The authority has been notified to resume review.", "success")

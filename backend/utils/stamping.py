@@ -172,6 +172,20 @@ def stamp_final_document(document, base_url=None):
 
     # 6. Compute SHA-256 fingerprint of the final document
     final_hash = sha256_file(final_output_path)
+
+    # 7. Archive immutable WORM copy (if not already locked in WORM storage)
+    try:
+        from backend.utils.audit_integrity import write_worm_copy
+        worm_dir = os.path.join(os.path.dirname(document.file_path), "..", "worm")
+        worm_filename = f"worm_doc_{document.id}_{primary_app_no}.pdf"
+        worm_path = os.path.join(worm_dir, worm_filename)
+        if not os.path.exists(worm_path):
+            worm_path, locked_at = write_worm_copy(final_output_path, worm_dir, worm_filename)
+            document.worm_path = worm_path
+            document.worm_locked_at = locked_at
+    except Exception as worm_err:
+        print(f"[WORM] Warning: could not archive WORM copy for doc {document.id}: {worm_err}")
+
     return final_output_path, final_hash
 
 def restamp_user_approved_documents(user_id, base_url="http://127.0.0.1:5000"):

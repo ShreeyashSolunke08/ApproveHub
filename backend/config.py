@@ -38,6 +38,17 @@ class Config:
     FINAL_FOLDER = os.path.join(UPLOAD_FOLDER, "final")
     ASSETS_FOLDER = os.path.join(UPLOAD_FOLDER, "assets")
     QR_FOLDER = os.path.join(UPLOAD_FOLDER, "qr")
+    WORM_FOLDER = os.path.join(UPLOAD_FOLDER, "worm")
+
+    # Cryptographic Audit Integrity (Canonical Signing, RFC 3161 TSA, External Anchoring)
+    AUDIT_SIGNING_KEY = os.environ.get("AUDIT_SIGNING_KEY", SECRET_KEY)
+    TSA_URL = os.environ.get("TSA_URL", "")
+    TSA_TIMEOUT_SECONDS = int(os.environ.get("TSA_TIMEOUT_SECONDS", 5))
+    ANCHOR_LOG_PATH = os.environ.get(
+        "ANCHOR_LOG_PATH",
+        os.path.join(BASE_DIR, "anchors", "anchor_checkpoints.jsonl")
+    )
+    ANCHOR_WEBHOOK_URL = os.environ.get("ANCHOR_WEBHOOK_URL", "")
 
     # File upload constraints
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024   # 10 MB maximum upload size

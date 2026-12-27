@@ -9,10 +9,37 @@
             <h2 style="margin:0 0 4px;font-size:22px;font-weight:800;">Institutional Audit Log</h2>
             <p style="color:var(--tx-muted);margin:0;font-size:13.5px;">Append-only, immutable record of every document action and authorization event.</p>
         </div>
-        <a href="{{ url_for('admin.export_audit_csv') }}" class="btn secondary" style="font-size:12.5px;">
-            📥 Export CSV
-        </a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <form method="POST" action="{{ url_for('admin.create_manual_anchor') }}" style="margin:0;">
+                <button type="submit" class="btn secondary" style="font-size:12.5px;">⚓ Anchor Checkpoint</button>
+            </form>
+            <a href="{{ url_for('admin.export_audit_csv') }}" class="btn secondary" style="font-size:12.5px;">
+                📥 Export CSV
+            </a>
+        </div>
     </div>
+
+    {% if chain_status %}
+    <div class="card" style="padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:#F8FAFC;">
+        <div style="font-size:12.5px;">
+            ⛓️ <b>Hash-Chained Log:</b>
+            <span style="color:{{ '#059669' if chain_status.valid else '#DC2626' }};font-weight:700;">
+                {{ 'INTACT ✓' if chain_status.valid else 'TAMPERED ✕' }}
+            </span>
+            ({{ chain_status.chained_entries }}/{{ chain_status.total_entries }} entries)
+        </div>
+        <div style="font-size:12.5px;">
+            ⚓ <b>External Anchor:</b>
+            <span style="color:{{ '#059669' if anchor_status.valid else '#DC2626' }};font-weight:700;">
+                {{ 'VERIFIED ✓' if anchor_status.valid else 'MISMATCH ✕' }}
+            </span>
+            ({{ anchor_status.count }} checkpoint{{ '' if anchor_status.count == 1 else 's' }})
+        </div>
+        <div style="font-family:monospace;font-size:11px;color:var(--tx-muted);">
+            Head: {{ chain_status.head_hash[:16] }}...
+        </div>
+    </div>
+    {% endif %}
 
     <div class="card" style="padding:20px;overflow-x:auto;">
         <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
@@ -23,6 +50,7 @@
                     <th style="padding:10px 8px;">Actor</th>
                     <th style="padding:10px 8px;">Event Type</th>
                     <th style="padding:10px 8px;">Details</th>
+                    <th style="padding:10px 8px;">Entry Hash</th>
                 </tr>
             </thead>
             <tbody>
@@ -37,6 +65,7 @@
                         </span>
                     </td>
                     <td style="padding:12px 8px;color:var(--tx-secondary);max-width:320px;">{{ log.details }}</td>
+                    <td style="padding:12px 8px;font-family:monospace;font-size:10.5px;color:var(--tx-muted);">{{ log.entry_hash[:14] ~ '...' if log.entry_hash else '—' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

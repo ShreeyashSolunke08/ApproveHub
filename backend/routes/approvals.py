@@ -7,6 +7,13 @@ from backend.utils.security import login_required, role_required, get_current_us
 from backend.utils.hashing import verify_file, generate_record_hash
 from backend.utils.stamping import stamp_final_document
 from backend.utils.mailer import send_approval_status_email, send_pending_review_email
+from backend.utils.audit_integrity import (
+    build_canonical_approval_record,
+    sign_canonical_record,
+    request_rfc3161_timestamp,
+    append_timeline_event,
+    anchor_checkpoint,
+)
 
 approvals_bp = Blueprint("approvals", __name__)
 logger = logging.getLogger("approvehub.approvals")
@@ -131,14 +138,13 @@ def take_approval_action(step_id):
     
     # Verify file integrity before acting
     if not verify_file(doc.file_path, doc.original_hash):
-        tl = Timeline(
+        append_timeline_event(
             document_id=doc.id,
             user_id=user.id,
             event="TAMPER_DETECTED",
             details="Cryptographic hash verification failed during approval attempt! Action blocked.",
             ip_address=request.remote_addr
         )
-        db.session.add(tl)
         db.session.commit()
         return jsonify({"error": "File integrity check failed. Document appears modified on disk."}), 400
 
@@ -161,7 +167,18 @@ def take_approval_action(step_id):
             step.status = "approved"
             step.remark = remark or "Approved with digital authority mark."
             step.acted_at = now
-            step.record_hash = generate_record_hash(doc.id, step.step_order, user.id, step.approval_no, now.isoformat())
+            canonical_dict = build_canonical_approval_record(doc, step, user, now.isoformat(), step.remark)
+            canonical_json, rec_hash, rec_sig = sign_canonical_record(canonical_dict)
+            step.canonical_payload = canonical_json
+            step.record_hash = rec_hash
+            step.record_signature = rec_sig
+
+            tsa_receipt = request_rfc3161_timestamp(rec_hash)
+            step.tsa_status = tsa_receipt["status"]
+            step.tsa_url = tsa_receipt["tsa_url"]
+            step.tsa_token_b64 = tsa_receipt["token_b64"]
+            step.tsa_serial = tsa_receipt["serial"]
+            step.tsa_gen_time = tsa_receipt["gen_time"]
             
             # 2. Advance state machine
             next_step = ApprovalStep.query.filter_by(
@@ -213,28 +230,37 @@ def take_approval_action(step_id):
                 except Exception as mail_err:
                     logger.warning("Failed to dispatch final approval email: %s", mail_err)
 
-            tl = Timeline(
+            tl = append_timeline_event(
                 document_id=doc.id,
                 user_id=user.id,
                 event="STEP_APPROVED",
                 details=event_text,
                 ip_address=request.remote_addr
             )
-            db.session.add(tl)
             db.session.commit()
-            
+
+            if doc.status == "approved":
+                anchor_rec = anchor_checkpoint(
+                    document_id=doc.id,
+                    final_hash=doc.final_hash,
+                    timeline_head_hash=tl.entry_hash,
+                    reason="document_finalized",
+                )
+                doc.anchor_hash = anchor_rec["anchor_hash"]
+                doc.anchored_at = datetime.now(timezone.utc)
+                db.session.commit()
+
             return jsonify({"success": True, "status": doc.status, "message": "Approval recorded successfully."})
 
         elif action == "pending":
             step.remark = remark or "Under further review"
-            tl = Timeline(
+            append_timeline_event(
                 document_id=doc.id,
                 user_id=user.id,
                 event="KEPT_PENDING",
                 details=f"Kept pending by {user.name}: {step.remark}",
                 ip_address=request.remote_addr
             )
-            db.session.add(tl)
             db.session.commit()
             return jsonify({"success": True, "message": "Marked as pending."})
 
@@ -261,14 +287,13 @@ def take_approval_action(step_id):
             except Exception as mail_err:
                 logger.warning("Failed to dispatch compliance/rejection email: %s", mail_err)
             
-            tl = Timeline(
+            append_timeline_event(
                 document_id=doc.id,
                 user_id=user.id,
                 event="COMPLIANCE_REQUESTED" if action == "compliance" else "REQUEST_REJECTED",
                 details=f"Action by {user.name}: {step.reject_reason}. Notes: {remark}",
                 ip_address=request.remote_addr
             )
-            db.session.add(tl)
             db.session.commit()
             return jsonify({"success": True, "status": doc.status, "message": f"Document marked as {doc.status}."})
 
@@ -322,7 +347,18 @@ def batch_approval_action():
             step.status = "approved"
             step.remark = remark
             step.acted_at = now
-            step.record_hash = generate_record_hash(doc.id, step.step_order, user.id, step.approval_no, now.isoformat())
+            canonical_dict = build_canonical_approval_record(doc, step, user, now.isoformat(), step.remark)
+            canonical_json, rec_hash, rec_sig = sign_canonical_record(canonical_dict)
+            step.canonical_payload = canonical_json
+            step.record_hash = rec_hash
+            step.record_signature = rec_sig
+
+            tsa_receipt = request_rfc3161_timestamp(rec_hash)
+            step.tsa_status = tsa_receipt["status"]
+            step.tsa_url = tsa_receipt["tsa_url"]
+            step.tsa_token_b64 = tsa_receipt["token_b64"]
+            step.tsa_serial = tsa_receipt["serial"]
+            step.tsa_gen_time = tsa_receipt["gen_time"]
 
             next_step = ApprovalStep.query.filter_by(document_id=doc.id, step_order=step.step_order + 1).first()
             if next_step:
@@ -361,14 +397,23 @@ def batch_approval_action():
                 except Exception:
                     pass
 
-            tl = Timeline(
+            tl = append_timeline_event(
                 document_id=doc.id,
                 user_id=user.id,
                 event="STEP_APPROVED",
                 details=f"Batch approved by {user.name} ({user.designation}).",
                 ip_address=request.remote_addr
             )
-            db.session.add(tl)
+            db.session.flush()
+            if doc.status == "approved":
+                anchor_rec = anchor_checkpoint(
+                    document_id=doc.id,
+                    final_hash=doc.final_hash,
+                    timeline_head_hash=tl.entry_hash,
+                    reason="batch_document_finalized",
+                )
+                doc.anchor_hash = anchor_rec["anchor_hash"]
+                doc.anchored_at = datetime.now(timezone.utc)
             processed += 1
 
     db.session.commit()
@@ -408,14 +453,13 @@ def fulfil_compliance(doc_id):
     if current_step:
         current_step.status = "pending"
         
-    tl = Timeline(
+    append_timeline_event(
         document_id=doc.id,
         user_id=user.id,
         event="COMPLIANCE_FULFILLED",
         details=f"Applicant uploaded corrected document '{secure_filename(file.filename)}'. Returned to current authority for review.",
         ip_address=request.remote_addr
     )
-    db.session.add(tl)
     db.session.commit()
     
     return jsonify({"success": True, "message": "Corrected file uploaded."})

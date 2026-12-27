@@ -1,0 +1,154 @@
+import os
+import stat
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from app import create_app
+from backend.models import db, User, Document, ApprovalStep, Timeline
+from backend.utils.audit_integrity import (
+    canonicalize_json,
+    sign_canonical_record,
+    verify_canonical_record,
+    build_rfc3161_request,
+    request_rfc3161_timestamp,
+    append_timeline_event,
+    verify_timeline_chain,
+    anchor_checkpoint,
+    verify_external_anchors,
+    write_worm_copy,
+    verify_worm_copy,
+)
+
+
+class TestAuditIntegrity(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app()
+        self.app.config["TESTING"] = True
+        self.client = self.app.test_client()
+        self.ctx = self.app.app_context()
+        self.ctx.push()
+
+    def tearDown(self):
+        self.ctx.pop()
+
+    def test_1_canonicalized_signed_record(self):
+        p1 = {"b": 2, "a": 1, "nested": {"z": 9, "x": 3}}
+        p2 = {"nested": {"x": 3, "z": 9}, "a": 1, "b": 2}
+        self.assertEqual(canonicalize_json(p1), canonicalize_json(p2))
+
+        c_json, rec_hash, rec_sig = sign_canonical_record(
+            {
+                "schema": "approvehub.approval_record.v1",
+                "document_id": 1,
+                "step_order": 1,
+                "approver_id": 2,
+                "approval_no": "AH-TEST-001",
+                "status": "approved",
+            }
+        )
+        step = ApprovalStep(
+            document_id=1,
+            approver_id=2,
+            step_order=1,
+            approval_no="AH-TEST-001",
+            canonical_payload=c_json,
+            record_hash=rec_hash,
+            record_signature=rec_sig,
+        )
+        res = verify_canonical_record(step)
+        self.assertTrue(res["valid"])
+
+        # Tamper with bound field -> verification must fail
+        step.approval_no = "AH-FORGED-999"
+        tampered = verify_canonical_record(step)
+        self.assertFalse(tampered["valid"])
+
+    def test_2_rfc3161_der_and_fallback(self):
+        digest_hex = "a" * 64
+        tsq, nonce = build_rfc3161_request(digest_hex, nonce=123456789)
+        self.assertEqual(tsq[0], 0x30)  # ASN.1 SEQUENCE
+        self.assertIn(bytes.fromhex(digest_hex), tsq)
+
+        # Without TSA_URL configured, returns explicit local_fallback
+        fallback = request_rfc3161_timestamp(digest_hex, tsa_url="")
+        self.assertEqual(fallback["status"], "local_fallback")
+        self.assertEqual(len(fallback["serial"]), 16)
+
+        # With mocked TSA returning valid DER TimeStampResp (PKIStatus=0)
+        valid_der_resp = bytes.fromhex("30053003020100")
+        class FakeResp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return valid_der_resp
+
+        with patch("urllib.request.urlopen", return_value=FakeResp()):
+            tsa_ok = request_rfc3161_timestamp(digest_hex, tsa_url="http://tsa.example.test/tsr")
+            self.assertEqual(tsa_ok["status"], "rfc3161_tsa")
+            self.assertIsNone(tsa_ok["error"])
+
+    def test_3_hash_chained_timeline_and_tamper_detection(self):
+        doc = Document.query.first()
+        user = User.query.first()
+        e1 = append_timeline_event(doc.id, user.id, "TEST_CHAIN_1", "First chained event", "127.0.0.1")
+        db.session.flush()
+        e2 = append_timeline_event(doc.id, user.id, "TEST_CHAIN_2", "Second chained event", "127.0.0.1")
+        db.session.commit()
+
+        self.assertEqual(e2.prev_hash, e1.entry_hash)
+        check_ok = verify_timeline_chain()
+        self.assertTrue(check_ok["valid"])
+
+        # Tamper with e1 details in memory/DB and verify chain breaks
+        orig_details = e1.details
+        e1.details = "TAMPERED_DETAILS"
+        db.session.commit()
+        check_bad = verify_timeline_chain()
+        self.assertFalse(check_bad["valid"])
+        self.assertIn(e1.id, check_bad["broken_ids"])
+
+        # Restore to leave DB clean
+        e1.details = orig_details
+        db.session.commit()
+
+    def test_4_external_anchoring(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            anchor_file = os.path.join(tmpdir, "anchors.jsonl")
+            self.app.config["ANCHOR_LOG_PATH"] = anchor_file
+            rec = anchor_checkpoint(document_id=1, final_hash="b" * 64, reason="unit_test")
+            self.assertIn("anchor_hash", rec)
+            self.assertIn("anchor_signature", rec)
+
+            status = verify_external_anchors()
+            self.assertTrue(status["present"])
+            self.assertTrue(status["valid"])
+            self.assertEqual(status["count"], 1)
+
+    def test_5_worm_storage_immutability(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            src = os.path.join(tmpdir, "sample.pdf")
+            with open(src, "wb") as f:
+                f.write(b"%PDF-1.4\n%WORM test content\n")
+
+            from backend.utils.hashing import sha256_file
+            expected_hash = sha256_file(src)
+
+            worm_dir = os.path.join(tmpdir, "worm")
+            worm_path, locked_at = write_worm_copy(src, worm_dir, "worm_sample.pdf")
+            self.assertIsNotNone(locked_at)
+
+            check = verify_worm_copy(worm_path, expected_hash)
+            self.assertTrue(check["present"])
+            self.assertTrue(check["valid"])
+            self.assertTrue(check["readonly"])
+
+            # Attempting to write a second time to the same WORM object must fail
+            with self.assertRaises(FileExistsError):
+                write_worm_copy(src, worm_dir, "worm_sample.pdf")
+
+            # Clean up read-only bit so TemporaryDirectory can remove it on Windows
+            os.chmod(worm_path, stat.S_IWRITE | stat.S_IREAD)
+
+
+if __name__ == "__main__":
+    unittest.main()

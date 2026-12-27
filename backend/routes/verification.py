@@ -4,6 +4,12 @@ from werkzeug.utils import secure_filename
 from flask import Blueprint, render_template, request, jsonify
 from backend.models import Document, ApprovalStep, Timeline
 from backend.utils.hashing import sha256_file
+from backend.utils.audit_integrity import (
+    verify_canonical_record,
+    verify_timeline_chain,
+    verify_external_anchors,
+    verify_worm_copy,
+)
 
 verification_bp = Blueprint("verification", __name__)
 
@@ -19,6 +25,10 @@ def public_verify_page(approval_no=None):
         if step and step.document:
             doc = step.document
             approved_steps = [s for s in doc.approval_steps if s.status == "approved"]
+            canonical_checks = [verify_canonical_record(s) for s in approved_steps]
+            worm_info = verify_worm_copy(doc.worm_path, doc.final_hash) if doc.worm_path else {"present": False, "valid": False, "readonly": False}
+            chain_info = verify_timeline_chain()
+            anchor_info = verify_external_anchors()
             result = {
                 "approval_no": query_no,
                 "document_title": doc.title,
@@ -28,7 +38,15 @@ def public_verify_page(approval_no=None):
                 "original_hash": doc.original_hash,
                 "final_hash": doc.final_hash or "Pending final signoff",
                 "approved_steps": approved_steps,
-                "created_at": doc.created_at.strftime("%d %b %Y, %H:%M UTC") if doc.created_at else ""
+                "created_at": doc.created_at.strftime("%d %b %Y, %H:%M UTC") if doc.created_at else "",
+                "integrity": {
+                    "canonical_all_valid": bool(canonical_checks) and all(c["valid"] for c in canonical_checks),
+                    "tsa_statuses": [s.tsa_status for s in approved_steps if s.tsa_status],
+                    "chain_valid": chain_info["valid"],
+                    "anchor_hash": doc.anchor_hash,
+                    "external_anchor_valid": anchor_info["valid"],
+                    "worm": worm_info,
+                },
             }
         else:
             not_found = True
@@ -55,19 +73,37 @@ def api_verify_check():
             "final_hash": doc.final_hash
         }), 200
 
+    approved_steps = [s for s in doc.approval_steps if s.status == "approved"]
+    canonical_checks = [verify_canonical_record(s) for s in approved_steps]
+    worm_info = verify_worm_copy(doc.worm_path, doc.final_hash) if doc.worm_path else {"present": False, "valid": False, "readonly": False}
+    chain_info = verify_timeline_chain()
+    anchor_info = verify_external_anchors()
+
     return jsonify({
         "valid": True,
         "title": doc.title,
         "status": doc.status,
         "institution": doc.institution.name if doc.institution else "VIT Pune",
         "final_hash": doc.final_hash,
+        "integrity": {
+            "canonical_all_valid": bool(canonical_checks) and all(c["valid"] for c in canonical_checks),
+            "chain_valid": chain_info["valid"],
+            "external_anchor_valid": anchor_info["valid"],
+            "anchor_hash": doc.anchor_hash,
+            "worm_protected": worm_info["present"] and worm_info["valid"],
+            "worm_readonly": worm_info["readonly"],
+        },
         "approvers": [
             {
                 "name": s.approver.name,
                 "designation": s.approver.designation,
-                "date": s.acted_at.strftime("%d %b %Y, %H:%M") if s.acted_at else "Pending"
+                "date": s.acted_at.strftime("%d %b %Y, %H:%M") if s.acted_at else "Pending",
+                "canonical_valid": verify_canonical_record(s)["valid"],
+                "tsa_status": s.tsa_status,
+                "tsa_serial": s.tsa_serial,
+                "tsa_gen_time": s.tsa_gen_time,
             }
-            for s in doc.approval_steps if s.status == "approved"
+            for s in approved_steps
         ]
     })
 

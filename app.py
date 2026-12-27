@@ -35,6 +35,41 @@ logging.basicConfig(
 logger = logging.getLogger("approvehub")
 
 
+def _ensure_integrity_columns():
+    """Idempotently add new cryptographic audit columns to existing databases."""
+    from sqlalchemy import inspect, text
+    inspector = inspect(db.engine)
+    migrations = {
+        "documents": [
+            ("worm_path", "VARCHAR(255)"),
+            ("worm_locked_at", "DATETIME"),
+            ("anchor_hash", "VARCHAR(64)"),
+            ("anchored_at", "DATETIME"),
+        ],
+        "approval_steps": [
+            ("canonical_payload", "TEXT"),
+            ("record_signature", "VARCHAR(64)"),
+            ("tsa_status", "VARCHAR(32)"),
+            ("tsa_url", "VARCHAR(255)"),
+            ("tsa_token_b64", "TEXT"),
+            ("tsa_serial", "VARCHAR(64)"),
+            ("tsa_gen_time", "VARCHAR(40)"),
+        ],
+        "timeline": [
+            ("prev_hash", "VARCHAR(64)"),
+            ("entry_hash", "VARCHAR(64)"),
+        ],
+    }
+    for table_name, columns in migrations.items():
+        if not inspector.has_table(table_name):
+            continue
+        existing = {col["name"] for col in inspector.get_columns(table_name)}
+        for col_name, col_type in columns:
+            if col_name not in existing:
+                db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"))
+    db.session.commit()
+
+
 def create_app():
     """
     Application factory that creates and configures the Flask application.
@@ -59,7 +94,9 @@ def create_app():
         app.config["DOCS_FOLDER"],
         app.config["FINAL_FOLDER"],
         app.config["ASSETS_FOLDER"],
-        app.config["QR_FOLDER"]
+        app.config["QR_FOLDER"],
+        app.config["WORM_FOLDER"],
+        os.path.dirname(os.path.abspath(app.config["ANCHOR_LOG_PATH"])),
     ]:
         os.makedirs(folder, exist_ok=True)
 
@@ -133,6 +170,9 @@ def create_app():
     # Initialise database schema and seed institutional fixtures
     with app.app_context():
         db.create_all()
+        _ensure_integrity_columns()
+        from backend.utils.audit_integrity import backfill_timeline_chain
+        backfill_timeline_chain()
         seed_database(app)
         logger.info("Database initialised and fixtures seeded.")
 

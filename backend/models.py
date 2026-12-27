@@ -198,6 +198,10 @@ class Document(db.Model):
     original_hash = db.Column(db.String(64), nullable=False)  # 64-char SHA-256
     final_path = db.Column(db.String(255), nullable=True)
     final_hash = db.Column(db.String(64), nullable=True)
+    worm_path = db.Column(db.String(255), nullable=True)
+    worm_locked_at = db.Column(db.DateTime, nullable=True)
+    anchor_hash = db.Column(db.String(64), nullable=True)
+    anchored_at = db.Column(db.DateTime, nullable=True)
     status = db.Column(db.String(30), default="pending", nullable=False)  # draft | pending | in_progress | approved | compliance | rejected
     current_step = db.Column(db.Integer, default=1)
     total_steps = db.Column(db.Integer, default=1)
@@ -225,6 +229,8 @@ class Document(db.Model):
             "original_hash": self.original_hash,
             "final_hash": self.final_hash,
             "has_final_pdf": bool(self.final_path),
+            "worm_protected": bool(self.worm_path),
+            "anchor_hash": self.anchor_hash,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None
         }
@@ -245,6 +251,13 @@ class ApprovalStep(db.Model):
     status = db.Column(db.String(20), default="waiting", nullable=False)  # waiting | pending | approved | compliance | rejected
     approval_no = db.Column(db.String(30), unique=True, nullable=True)  # AH-2026-XXXXX
     record_hash = db.Column(db.String(64), nullable=True)  # Audit signature hash
+    canonical_payload = db.Column(db.Text, nullable=True)  # RFC 8785-style canonical JSON
+    record_signature = db.Column(db.String(64), nullable=True)  # HMAC-SHA256 over canonical_payload
+    tsa_status = db.Column(db.String(32), nullable=True)  # rfc3161_tsa | local_fallback
+    tsa_url = db.Column(db.String(255), nullable=True)
+    tsa_token_b64 = db.Column(db.Text, nullable=True)
+    tsa_serial = db.Column(db.String(64), nullable=True)
+    tsa_gen_time = db.Column(db.String(40), nullable=True)
     reject_reason = db.Column(db.String(100), nullable=True)
     remark = db.Column(db.Text, nullable=True)
     acted_at = db.Column(db.DateTime, nullable=True)
@@ -267,6 +280,10 @@ class ApprovalStep(db.Model):
             "status": self.status,
             "approval_no": self.approval_no,
             "record_hash": self.record_hash,
+            "record_signature": self.record_signature,
+            "tsa_status": self.tsa_status,
+            "tsa_serial": self.tsa_serial,
+            "tsa_gen_time": self.tsa_gen_time,
             "reject_reason": self.reject_reason,
             "remark": self.remark,
             "acted_at": self.acted_at.isoformat() if self.acted_at else None
@@ -282,6 +299,8 @@ class Timeline(db.Model):
     details = db.Column(db.Text, nullable=True)
     ip_address = db.Column(db.String(45), nullable=True)
     timestamp = db.Column(db.DateTime, default=utc_now)
+    prev_hash = db.Column(db.String(64), nullable=True)
+    entry_hash = db.Column(db.String(64), nullable=True)
 
     user = db.relationship("User", foreign_keys=[user_id])
 
@@ -293,5 +312,7 @@ class Timeline(db.Model):
             "actor_name": self.user.name if self.user else "System",
             "event": self.event,
             "details": self.details,
+            "prev_hash": self.prev_hash,
+            "entry_hash": self.entry_hash,
             "timestamp": self.timestamp.strftime("%d %b %Y, %H:%M UTC") if self.timestamp else None
         }

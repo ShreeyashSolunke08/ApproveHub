@@ -3,6 +3,12 @@ import io
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, Response
 from backend.models import db, User, Document, ApprovalStep, Timeline, Institution
 from backend.utils.security import login_required, role_required, get_current_user
+from backend.utils.audit_integrity import (
+    append_timeline_event,
+    verify_timeline_chain,
+    verify_external_anchors,
+    anchor_checkpoint,
+)
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -113,15 +119,20 @@ def revoke_document(doc_id):
     
     try:
         document.status = "revoked"
-        tl = Timeline(
+        tl = append_timeline_event(
             document_id=document.id,
             user_id=user.id,
             event="DOCUMENT_REVOKED",
             details=f"Document certificate revoked by Administrator {user.name}. Reason: {reason}",
             ip_address=request.remote_addr
         )
-        db.session.add(tl)
         db.session.commit()
+        anchor_checkpoint(
+            document_id=document.id,
+            final_hash=document.final_hash,
+            timeline_head_hash=tl.entry_hash,
+            reason="document_revoked",
+        )
         return redirect(request.referrer or url_for("admin.admin_documents"))
     except Exception as e:
         db.session.rollback()
@@ -189,7 +200,38 @@ def audit_log():
         if inst_id else Timeline.query
     )
     logs = tl_q.order_by(Timeline.timestamp.desc()).limit(100).all()
-    return render_template("admin_audit.html", user=user, logs=logs)
+    chain_status = verify_timeline_chain()
+    anchor_status = verify_external_anchors()
+    return render_template(
+        "admin_audit.html",
+        user=user,
+        logs=logs,
+        chain_status=chain_status,
+        anchor_status=anchor_status,
+    )
+
+
+@admin_bp.route("/api/admin/audit/verify", methods=["GET"])
+@login_required
+@role_required("admin")
+def api_verify_audit_integrity():
+    """Verify hash-chained Timeline integrity and external anchor checkpoints."""
+    chain_status = verify_timeline_chain()
+    anchor_status = verify_external_anchors()
+    return jsonify({
+        "chain": chain_status,
+        "anchors": anchor_status,
+        "overall_valid": chain_status["valid"] and anchor_status["valid"],
+    })
+
+
+@admin_bp.route("/admin/audit/anchor", methods=["POST"])
+@login_required
+@role_required("admin")
+def create_manual_anchor():
+    """Create an immediate external anchor checkpoint for the current audit log head."""
+    anchor_checkpoint(reason="manual_admin_checkpoint")
+    return redirect(url_for("admin.audit_log"))
 
 @admin_bp.route("/admin/audit/export.csv")
 @login_required
