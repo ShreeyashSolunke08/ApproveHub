@@ -57,7 +57,8 @@ def login_page():
         
         user = User.query.filter_by(email=email).first()
         DEMO_ACCOUNTS = {"shreeyash@vit.edu", "prof.kulkarni@vit.edu", "dr.patil@vit.edu", "admin@vit.edu"}
-        is_demo_bypass = (email in DEMO_ACCOUNTS and password in ["demo1234", "password123"])
+        allow_demo = current_app.config.get("ALLOW_DEMO_LOGIN", True)
+        is_demo_bypass = allow_demo and (email in DEMO_ACCOUNTS and password in ["demo1234", "password123"])
         if user and (user.check_password(password) or is_demo_bypass):
             login_user(user, remember=remember)
             if user.role == "approver":
@@ -75,7 +76,11 @@ def login_page():
 def direct_demo_login(email):
     """
     1-click instant login route for presentation and demonstration to guides / evaluators.
+    Disabled automatically in production unless ALLOW_DEMO_LOGIN=true.
     """
+    if not current_app.config.get("ALLOW_DEMO_LOGIN", True):
+        flash("Demo quick-login is disabled in production mode.", "warning")
+        return redirect(url_for("auth.login_page"))
     clean_email = email.strip().lower()
     user = User.query.filter_by(email=clean_email).first()
     if not user:

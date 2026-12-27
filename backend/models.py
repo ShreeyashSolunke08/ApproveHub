@@ -86,7 +86,7 @@ class User(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     user_uid = db.Column(db.String(36), unique=True, nullable=True, default=lambda: f"USR-{uuid.uuid4().hex[:8].upper()}")
-    institution_id = db.Column(db.Integer, db.ForeignKey("institutions.id"), nullable=True)
+    institution_id = db.Column(db.Integer, db.ForeignKey("institutions.id"), nullable=True, index=True)
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     mobile = db.Column(db.String(20), nullable=True)
@@ -190,7 +190,7 @@ class Document(db.Model):
     __tablename__ = "documents"
     
     id = db.Column(db.Integer, primary_key=True)
-    institution_id = db.Column(db.Integer, db.ForeignKey("institutions.id"), nullable=True)
+    institution_id = db.Column(db.Integer, db.ForeignKey("institutions.id"), nullable=True, index=True)
     applicant_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     title = db.Column(db.String(200), nullable=False)
     document_type = db.Column(db.String(50), default="bonafide", nullable=False)  # bonafide, leave_student, noc_project, leave_faculty, grant_research, purchase_indent, etc.
@@ -202,7 +202,7 @@ class Document(db.Model):
     worm_locked_at = db.Column(db.DateTime, nullable=True)
     anchor_hash = db.Column(db.String(64), nullable=True)
     anchored_at = db.Column(db.DateTime, nullable=True)
-    status = db.Column(db.String(30), default="pending", nullable=False)  # draft | pending | in_progress | approved | compliance | rejected
+    status = db.Column(db.String(30), default="pending", nullable=False, index=True)  # draft | pending | in_progress | approved | compliance | rejected
     current_step = db.Column(db.Integer, default=1)
     total_steps = db.Column(db.Integer, default=1)
     qr_pos_x = db.Column(db.Float, default=0.78, nullable=False)
@@ -239,8 +239,8 @@ class ApprovalStep(db.Model):
     __tablename__ = "approval_steps"
     
     id = db.Column(db.Integer, primary_key=True)
-    document_id = db.Column(db.Integer, db.ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
-    approver_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    document_id = db.Column(db.Integer, db.ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    approver_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     step_order = db.Column(db.Integer, nullable=False)  # 1, 2, 3...
     mark_type = db.Column(db.String(20), default="signature", nullable=False)  # signature | stamp | seal
     page_no = db.Column(db.Integer, default=1, nullable=False)
@@ -248,7 +248,7 @@ class ApprovalStep(db.Model):
     pos_y = db.Column(db.Float, nullable=False, default=0.8)  # 0.0 to 1.0 fraction
     width_pts = db.Column(db.Float, default=140.0, nullable=True)  # custom resize width
     height_pts = db.Column(db.Float, default=50.0, nullable=True)  # custom resize height
-    status = db.Column(db.String(20), default="waiting", nullable=False)  # waiting | pending | approved | compliance | rejected
+    status = db.Column(db.String(20), default="waiting", nullable=False, index=True)  # waiting | pending | approved | compliance | rejected
     approval_no = db.Column(db.String(30), unique=True, nullable=True)  # AH-2026-XXXXX
     record_hash = db.Column(db.String(64), nullable=True)  # Audit signature hash
     canonical_payload = db.Column(db.Text, nullable=True)  # RFC 8785-style canonical JSON
@@ -293,7 +293,7 @@ class Timeline(db.Model):
     __tablename__ = "timeline"
     
     id = db.Column(db.Integer, primary_key=True)
-    document_id = db.Column(db.Integer, db.ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
+    document_id = db.Column(db.Integer, db.ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     event = db.Column(db.String(100), nullable=False)
     details = db.Column(db.Text, nullable=True)

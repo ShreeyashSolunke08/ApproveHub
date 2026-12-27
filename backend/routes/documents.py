@@ -7,7 +7,7 @@ from werkzeug.utils import secure_filename
 from backend.models import db, Document, ApprovalStep, Timeline, User
 from backend.utils.security import login_required, get_current_user, generate_random_approval_no
 from backend.utils.hashing import sha256_file, verify_file
-from backend.utils.validators import validate_pdf_file
+from backend.utils.validators import validate_pdf_file, sanitize_pdf_file
 from backend.utils.audit_integrity import append_timeline_event
 
 documents_bp = Blueprint("documents", __name__)
@@ -115,7 +115,8 @@ def upload_document():
         os.makedirs(docs_dir, exist_ok=True)
         save_path = os.path.join(docs_dir, safe_name)
         file.save(save_path)
-        
+        sanitize_pdf_file(save_path)
+
         # Immediate SHA-256 integrity calculation
         original_hash = sha256_file(save_path)
         
@@ -430,7 +431,8 @@ def resubmit_compliance(doc_id):
             docs_dir = current_app.config["DOCS_FOLDER"]
             save_path = os.path.join(docs_dir, safe_name)
             replacement_file.save(save_path)
-            
+            sanitize_pdf_file(save_path)
+
             document.file_path = save_path
             new_hash = sha256_file(save_path)
             version_changed = new_hash != document.original_hash

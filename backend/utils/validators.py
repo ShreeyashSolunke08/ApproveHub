@@ -63,3 +63,23 @@ def validate_pdf_file(file_storage, max_bytes=10 * 1024 * 1024):
         return False, "File is corrupted or not a valid PDF document (magic bytes mismatch)."
 
     return True, "Valid PDF file."
+
+
+def sanitize_pdf_file(pdf_path):
+    """
+    Re-serialize an uploaded PDF via PyMuPDF (garbage collection + stream cleaning)
+    to strip unused/malicious embedded objects and normalize structure.
+    """
+    import pymupdf
+    tmp_path = f"{pdf_path}.clean.tmp"
+    try:
+        doc = pymupdf.open(pdf_path)
+        doc.save(tmp_path, garbage=4, clean=True, deflate=True)
+        doc.close()
+        os.replace(tmp_path, pdf_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass

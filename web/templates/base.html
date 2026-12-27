@@ -43,7 +43,12 @@
     <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='img/icon-192.png') }}">
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261220') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20261227') }}">
+    <script>
+      if (localStorage.getItem('approvehub_theme') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    </script>
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -64,6 +69,14 @@
         </div>
 
         <div class="top-actions">
+            <!-- Quick Command Palette & Theme Toggle -->
+            <button type="button" class="btn secondary top-link-hide-mobile" onclick="openCmdPalette()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 10px;border-radius:10px;font-weight:700;" title="Quick Navigation (Ctrl+K)">
+                <span>⌘K</span>
+            </button>
+            <button id="themeToggleBtn" type="button" class="btn secondary" onclick="toggleTheme()" style="display:inline-flex;align-items:center;font-size:13px;padding:6px 10px;border-radius:10px;" title="Toggle Dark / Light Mode" aria-label="Toggle theme">
+                🌙
+            </button>
+
             <!-- Native PWA Install Button -->
             <button id="pwaInstallBtn" type="button" class="btn secondary top-link-hide-mobile" onclick="installPWA()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 12px;border-radius:10px;background:#FFFFFF;border:1px solid #CBD5E1;font-weight:700;" title="Install ApproveHub Native App">
                 <span>📲</span> Install App
@@ -294,6 +307,86 @@
                 });
         });
     }
+    </script>
+
+    <!-- Toast & Command Palette Overlays -->
+    <div id="ahToastContainer" class="ah-toast-container" aria-live="polite"></div>
+    <div id="ahCmdBackdrop" class="ah-cmd-backdrop" role="dialog" aria-modal="true" aria-label="Quick Navigation" onclick="if(event.target===this) closeCmdPalette()">
+        <div class="ah-cmd-box">
+            <input id="ahCmdInput" class="ah-cmd-input" type="text" placeholder="Type a command or page (e.g., Verify, Dashboard, Audit, Profile)..." oninput="filterCmdItems()">
+            <div id="ahCmdList" class="ah-cmd-list">
+                <a class="ah-cmd-item" href="/"><span>🏠 Home</span><small>Landing</small></a>
+                <a class="ah-cmd-item" href="{{ url_for('verification.public_verify_page') }}"><span>🔍 Public Verify Portal</span><small>/verify</small></a>
+                <a class="ah-cmd-item" href="{{ url_for('verification.scan_qr_page') }}"><span>📷 Scan Verification QR</span><small>/scan-qr</small></a>
+                <a class="ah-cmd-item" href="{{ url_for('auth.join_institution') }}"><span>🏛️ Join Institutional Node</span><small>/institution/join</small></a>
+                {% if current_user %}
+                    <a class="ah-cmd-item" href="{{ url_for('auth.profile_page') }}"><span>🛡️ My Profile, Signature &amp; PIN</span><small>/profile</small></a>
+                    {% if current_user.role == 'applicant' %}
+                        <a class="ah-cmd-item" href="{{ url_for('documents.applicant_dashboard') }}"><span>📂 My Documents</span><small>/dashboard</small></a>
+                        <a class="ah-cmd-item" href="{{ url_for('documents.upload_document') }}"><span>➕ Submit New Document</span><small>/documents/new</small></a>
+                    {% elif current_user.role == 'approver' %}
+                        <a class="ah-cmd-item" href="{{ url_for('approvals.approver_inbox') }}"><span>📥 Approval Desk</span><small>/approver/inbox</small></a>
+                        <a class="ah-cmd-item" href="{{ url_for('approvals.approver_approved') }}"><span>✅ Approved Documents</span><small>/approver/approved</small></a>
+                    {% elif current_user.role == 'admin' %}
+                        <a class="ah-cmd-item" href="{{ url_for('admin.admin_dashboard') }}"><span>📊 Admin Overview</span><small>/admin</small></a>
+                        <a class="ah-cmd-item" href="{{ url_for('admin.audit_log') }}"><span>📜 Cryptographic Audit Log</span><small>/admin/audit</small></a>
+                        <a class="ah-cmd-item" href="{{ url_for('admin.institution_settings') }}"><span>⚙️ Institution Rules</span><small>/admin/settings</small></a>
+                    {% endif %}
+                {% else %}
+                    <a class="ah-cmd-item" href="{{ url_for('auth.login_page') }}"><span>🔐 Sign In</span><small>/login</small></a>
+                    <a class="ah-cmd-item" href="{{ url_for('auth.register_page') }}"><span>📝 Register Account</span><small>/register</small></a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+    window.showToast = function(msg, type = 'info') {
+        const container = document.getElementById('ahToastContainer');
+        if (!container) return;
+        const el = document.createElement('div');
+        el.className = `ah-toast ${type}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => { el.remove(); }, 4000);
+    };
+
+    function toggleTheme() {
+        const root = document.documentElement;
+        const isDark = root.getAttribute('data-theme') === 'dark';
+        root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+        localStorage.setItem('approvehub_theme', isDark ? 'light' : 'dark');
+        const btn = document.getElementById('themeToggleBtn');
+        if (btn) btn.textContent = isDark ? '🌙' : '☀️';
+    }
+    (function() {
+        const btn = document.getElementById('themeToggleBtn');
+        if (btn && document.documentElement.getAttribute('data-theme') === 'dark') btn.textContent = '☀️';
+    })();
+
+    function openCmdPalette() {
+        const bd = document.getElementById('ahCmdBackdrop');
+        const inp = document.getElementById('ahCmdInput');
+        if (bd) { bd.classList.add('open'); if (inp) { inp.value = ''; filterCmdItems(); inp.focus(); } }
+    }
+    function closeCmdPalette() {
+        const bd = document.getElementById('ahCmdBackdrop');
+        if (bd) bd.classList.remove('open');
+    }
+    function filterCmdItems() {
+        const q = (document.getElementById('ahCmdInput')?.value || '').toLowerCase();
+        document.querySelectorAll('#ahCmdList .ah-cmd-item').forEach(el => {
+            el.style.display = el.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            openCmdPalette();
+        } else if (e.key === 'Escape') {
+            closeCmdPalette();
+        }
+    });
     </script>
 
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
