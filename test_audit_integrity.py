@@ -250,6 +250,62 @@ class TestAuditIntegrity(unittest.TestCase):
                 self.assertFalse(anchor_res["matches_db_head"])
                 self.assertFalse(anchor_res["valid"])
 
+    def test_fail_closed_verify_and_external_integration_api(self):
+        from backend.utils.audit_integrity import build_canonical_approval_record, sign_canonical_record
+        from backend.models import db, Document
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self.app.config["ANCHOR_LOG_PATH"] = os.path.join(tmpdir, "anchors.jsonl")
+            with self.app.app_context():
+                doc = Document.query.filter_by(status="approved").first()
+                step = next(s for s in doc.approval_steps if s.status == "approved")
+                orig_cp, orig_rh, orig_rs = step.canonical_payload, step.record_hash, step.record_signature
+                rec = build_canonical_approval_record(doc, step, step.approver, "2026-12-27T14:00:00+00:00", "OK")
+                cp, rh, rs = sign_canonical_record(rec)
+                step.canonical_payload = cp
+                step.record_hash = rh
+                step.record_signature = "0" * 64  # Tamper signature (T3/T5 failure)
+                db.session.commit()
+                app_no = step.approval_no
+
+            try:
+                with self.app.test_client() as client:
+                    # Fail-closed verification must return valid=False and HTTP 409
+                    resp = client.post("/api/verify/check", json={"approval_no": app_no})
+                    self.assertEqual(resp.status_code, 409)
+                    body = resp.get_json()
+                    self.assertFalse(body["valid"])
+                    self.assertTrue(body["verification_failed"])
+
+                    # External integration mode: record & verify
+                    api_key = self.app.config["AUDIT_SIGNING_KEY"]
+                    rec_resp = client.post(
+                        "/api/integrations/evidence/record",
+                        headers={"X-API-Key": api_key},
+                        json={
+                            "source_system": "jira",
+                            "external_id": "PROJ-42",
+                            "document_sha256": "a" * 64,
+                            "approver_identity": "lead@vit.edu",
+                            "decision": "approved",
+                        },
+                    )
+                    self.assertEqual(rec_resp.status_code, 201)
+                    ev = rec_resp.get_json()
+                    self.assertTrue(ev["recorded"])
+
+                    ver_resp = client.post("/api/integrations/evidence/verify", json=ev)
+                    self.assertEqual(ver_resp.status_code, 200)
+                    self.assertTrue(ver_resp.get_json()["valid"])
+            finally:
+                with self.app.app_context():
+                    step = ApprovalStep.query.filter_by(approval_no=app_no).first()
+                    if step:
+                        step.canonical_payload = orig_cp
+                        step.record_hash = orig_rh
+                        step.record_signature = orig_rs
+                        db.session.commit()
+
 
 if __name__ == "__main__":
     unittest.main()

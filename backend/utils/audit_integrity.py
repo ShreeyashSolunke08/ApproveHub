@@ -460,10 +460,12 @@ def verify_external_anchors(signing_key: bytes = None) -> dict:
     latest_anchored_head = None
     if records:
         from backend.models import Timeline
-        latest_anchored_head = records[-1].get("payload", {}).get("timeline_head_hash")
-        if latest_anchored_head and latest_anchored_head != GENESIS_HASH:
-            match = Timeline.query.filter_by(entry_hash=latest_anchored_head).first()
-            matches_db = match is not None
+        db_records = [r for r in records if not str(r.get("payload", {}).get("reason", "")).startswith("external:")]
+        if db_records:
+            latest_anchored_head = db_records[-1].get("payload", {}).get("timeline_head_hash")
+            if latest_anchored_head and latest_anchored_head != GENESIS_HASH:
+                match = Timeline.query.filter_by(entry_hash=latest_anchored_head).first()
+                matches_db = match is not None
 
     return {
         "present": len(records) > 0,

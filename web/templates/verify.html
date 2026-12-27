@@ -44,7 +44,15 @@
             </form>
 
             {% if result %}
-                {% if result.status == 'revoked' %}
+                {% if result.verification_failed %}
+                <div style="margin-top:24px;border:2px solid #E11D48;border-radius:18px;padding:24px;background:#FFF1F2;text-align:center;">
+                    <div style="width:52px;height:52px;border-radius:50%;background:#BE123C;color:#FFF;display:grid;place-items:center;font-size:26px;margin:0 auto 12px;box-shadow:0 8px 20px rgba(190,18,60,0.3);">✕</div>
+                    <h3 style="margin:0 0 4px;color:#9F1239;font-size:19px;font-weight:900;">VERIFICATION FAILED — INTEGRITY MISMATCH</h3>
+                    <p style="color:#4C0519;margin:0 0 12px;font-size:13.5px;">
+                        The operational record for <b>{{ result.document_title }}</b> no longer agrees with independently protected cryptographic evidence. This record cannot be trusted.
+                    </p>
+                </div>
+                {% elif result.status == 'revoked' %}
                 <div style="margin-top:24px;border:2px solid #E11D48;border-radius:18px;padding:24px;background:#FFF1F2;text-align:center;">
                     <div style="width:52px;height:52px;border-radius:50%;background:#BE123C;color:#FFF;display:grid;place-items:center;font-size:26px;margin:0 auto 12px;box-shadow:0 8px 20px rgba(190,18,60,0.3);">⚠️</div>
                     <h3 style="margin:0 0 4px;color:#9F1239;font-size:19px;font-weight:900;">CERTIFICATE REVOKED BY INSTITUTION</h3>
