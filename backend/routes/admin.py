@@ -118,12 +118,30 @@ def revoke_document(doc_id):
     reason = request.form.get("reason", "").strip() or "Administrative revocation due to policy/compliance discrepancy."
     
     try:
+        from datetime import datetime, timezone
+        from backend.utils.audit_integrity import sign_canonical_record
+
+        revocation_payload = {
+            "schema": "approvehub.revocation.v1",
+            "document_id": document.id,
+            "institution_id": document.institution_id,
+            "final_hash": document.final_hash or "",
+            "revoked_by_id": user.id,
+            "revoked_by_email": user.email,
+            "reason": reason,
+            "revoked_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _, rev_hash, rev_sig = sign_canonical_record(revocation_payload)
+
         document.status = "revoked"
         tl = append_timeline_event(
             document_id=document.id,
             user_id=user.id,
             event="DOCUMENT_REVOKED",
-            details=f"Document certificate revoked by Administrator {user.name}. Reason: {reason}",
+            details=(
+                f"Document certificate revoked by Administrator {user.name}. "
+                f"Reason: {reason} | rev_hash={rev_hash[:16]}... rev_sig={rev_sig[:16]}..."
+            ),
             ip_address=request.remote_addr
         )
         db.session.commit()

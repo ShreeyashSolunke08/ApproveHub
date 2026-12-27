@@ -195,6 +195,61 @@ class TestAuditIntegrity(unittest.TestCase):
             bad_check = verify_evidence_bundle(bundle)
             self.assertFalse(bad_check["valid"])
 
+    def test_insider_attack_simulation_detects_db_manipulation(self):
+        """
+        Insider-attack simulation: an attacker with DB access alters a signed
+        approval timestamp and a Timeline entry, then rolls back/omits records;
+        the independent verifiers must detect every tampering vector.
+        """
+        from backend.utils.audit_integrity import (
+            build_canonical_approval_record,
+            sign_canonical_record,
+            verify_canonical_record,
+            append_timeline_event,
+            verify_timeline_chain,
+            anchor_checkpoint,
+            verify_external_anchors,
+        )
+        from backend.models import db, Document, Timeline
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            anchor_file = os.path.join(tmpdir, "anchors.jsonl")
+            self.app.config["ANCHOR_LOG_PATH"] = anchor_file
+
+            with self.app.app_context():
+                doc = Document.query.filter_by(status="approved").first()
+                step = next(s for s in doc.approval_steps if s.status == "approved")
+                rec = build_canonical_approval_record(doc, step, step.approver, "2026-12-27T14:00:00+00:00", "OK")
+                cp, rh, rs = sign_canonical_record(rec)
+                step.canonical_payload = cp
+                step.record_hash = rh
+                step.record_signature = rs
+
+                tl = append_timeline_event(doc.id, step.approver_id, "INSIDER_TEST", "Legit event", "127.0.0.1")
+                db.session.commit()
+                anchor_checkpoint(document_id=doc.id, final_hash=doc.final_hash, timeline_head_hash=tl.entry_hash)
+
+                # 1. Insider mutates signed approval_no in DB
+                orig_app_no = step.approval_no
+                step.approval_no = "AH-99-FAKE-9999"
+                self.assertFalse(verify_canonical_record(step)["valid"])
+                step.approval_no = orig_app_no
+
+                # 2. Insider mutates Timeline details in DB
+                orig_details = tl.details
+                tl.details = "Forged details"
+                chain_res = verify_timeline_chain()
+                self.assertFalse(chain_res["valid"])
+                self.assertIn(tl.id, chain_res["broken_ids"])
+                tl.details = orig_details
+
+                # 3. Insider deletes the anchored Timeline row (DB rollback simulation)
+                db.session.delete(tl)
+                db.session.commit()
+                anchor_res = verify_external_anchors()
+                self.assertFalse(anchor_res["matches_db_head"])
+                self.assertFalse(anchor_res["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

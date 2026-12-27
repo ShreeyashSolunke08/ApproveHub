@@ -453,13 +453,29 @@ def fulfil_compliance(doc_id):
     
     # Calculate true SHA-256 so integrity checks pass
     new_hash = sha256_file(save_path)
+    version_changed = new_hash != doc.original_hash
     doc.file_path = save_path
     doc.original_hash = new_hash
-    doc.status = "in_progress"
-    
-    current_step = ApprovalStep.query.filter_by(document_id=doc.id, step_order=doc.current_step).first()
-    if current_step:
-        current_step.status = "pending"
+
+    if version_changed:
+        # Require fresh approval for a new document version
+        for idx, st in enumerate(doc.approval_steps):
+            st.status = "pending" if idx == 0 else "waiting"
+            st.acted_at = None
+            st.canonical_payload = None
+            st.record_hash = None
+            st.record_signature = None
+            st.tsa_status = None
+            st.tsa_token_b64 = None
+            st.tsa_serial = None
+            st.tsa_gen_time = None
+        doc.current_step = 1
+        doc.status = "pending"
+    else:
+        doc.status = "in_progress"
+        current_step = ApprovalStep.query.filter_by(document_id=doc.id, step_order=doc.current_step).first()
+        if current_step:
+            current_step.status = "pending"
         
     append_timeline_event(
         document_id=doc.id,

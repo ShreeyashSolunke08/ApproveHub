@@ -432,18 +432,37 @@ def resubmit_compliance(doc_id):
             replacement_file.save(save_path)
             
             document.file_path = save_path
-            document.original_hash = sha256_file(save_path)
+            new_hash = sha256_file(save_path)
+            version_changed = new_hash != document.original_hash
+            document.original_hash = new_hash
             updated_file_msg = f" (Updated PDF '{replacement_file.filename}' uploaded, SHA-256: {document.original_hash[:16]}...)"
-            
-        # Locate the compliance step and reset to pending
-        compliance_step = None
-        for step in document.approval_steps:
-            if step.status == "compliance":
-                step.status = "pending"
-                compliance_step = step
-                break
-                
-        document.status = "in_progress" if document.current_step > 1 else "pending"
+            if version_changed:
+                # Require fresh approval for a new document version
+                for idx, step in enumerate(document.approval_steps):
+                    step.status = "pending" if idx == 0 else "waiting"
+                    step.acted_at = None
+                    step.canonical_payload = None
+                    step.record_hash = None
+                    step.record_signature = None
+                    step.tsa_status = None
+                    step.tsa_token_b64 = None
+                    step.tsa_serial = None
+                    step.tsa_gen_time = None
+                document.current_step = 1
+                document.status = "pending"
+            else:
+                for step in document.approval_steps:
+                    if step.status == "compliance":
+                        step.status = "pending"
+                        break
+                document.status = "in_progress" if document.current_step > 1 else "pending"
+        else:
+            # Locate the compliance step and reset to pending
+            for step in document.approval_steps:
+                if step.status == "compliance":
+                    step.status = "pending"
+                    break
+            document.status = "in_progress" if document.current_step > 1 else "pending"
         
         detail_msg = f"Compliance requirements addressed by applicant {user.name}. Notes: '{notes or 'Corrections completed'}'{updated_file_msg}"
         append_timeline_event(
